@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Home base</title>
+<meta name="theme-color" content="#f4b43c">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Home base">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<section id="login" hidden>
+  <div class="loginbox">
+    <h1>Home base</h1>
+    <p>Sign in with your email. We'll send you a code.</p>
+    <form id="lf">
+      <input id="le" type="email" placeholder="you@email.com" autocomplete="email" required aria-label="Email">
+      <button>Send code</button>
+    </form>
+    <form id="cf" hidden>
+      <input id="lc" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from the email" aria-label="Code" required>
+      <button>Sign in</button>
+    </form>
+    <p id="lmsg" class="msg"></p>
+  </div>
+</section>
+
+<section id="app" hidden>
+  <header>
+    <div class="top"><h1>Home base</h1><button id="out" class="ghost">Sign out</button></div>
+    <div class="dates" id="dates"></div>
+    <form id="df" hidden>
+      <input id="dl" placeholder="e.g. Move-in day" aria-label="Date name" required>
+      <input id="dd" type="date" aria-label="Date" required>
+      <button>Save</button>
+    </form>
+  </header>
+
+  <main>
+    <p id="status" class="msg"></p>
+
+    <div id="v-board" class="view">
+      <form id="add" class="addbar">
+        <input id="t" placeholder="Add a to-do" aria-label="New to-do" autocomplete="off">
+        <select id="a" aria-label="Area"></select>
+        <select id="o" aria-label="Who"></select>
+        <input id="d" type="date" aria-label="Due date">
+        <select id="r" aria-label="Repeats"><option value="">One-time</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
+        <button>Add</button>
+      </form>
+      <div class="chips" id="who"></div>
+      <div class="chips" id="areas"></div>
+      <div class="cols">
+        <section><h2 class="hot">This week &amp; overdue <small id="n0"></small></h2><ul id="c0"></ul></section>
+        <section><h2>Next 30 days <small id="n1"></small></h2><ul id="c1"></ul></section>
+        <section><h2>Later or no date <small id="n2"></small></h2><ul id="c2"></ul></section>
+      </div>
+      <details><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
+    </div>
+
+    <div id="v-inbox" class="view" hidden>
+      <h2>Inbox</h2>
+      <p class="hint">Drop in a screenshot or paste a text. Turn it into a to-do when you have a minute.</p>
+      <form id="inf" class="card">
+        <textarea id="inb" rows="3" placeholder="Paste a message or jot a note" aria-label="Note"></textarea>
+        <div class="row">
+          <label class="file">Add screenshot<input id="inf-file" type="file" accept="image/*"></label>
+          <span id="fname" class="hint"></span>
+          <button>Save to inbox</button>
+        </div>
+      </form>
+      <ul id="inlist"></ul>
+    </div>
+
+    <div id="v-lists" class="view" hidden>
+      <h2>Checklists</h2>
+      <div id="lists"></div>
+      <form id="nl" class="row card">
+        <input id="nln" placeholder="New checklist name" aria-label="New checklist name">
+        <button>Start a checklist</button>
+      </form>
+    </div>
+
+    <div id="v-money" class="view" hidden>
+      <h2>Household money</h2>
+      <p class="hint">Payments to people who help at home, and anything taken off what you owe them.</p>
+      <form id="mf" class="addbar">
+        <input id="mp" placeholder="Who (e.g. Patricia)" aria-label="Who" list="payees" required>
+        <datalist id="payees"></datalist>
+        <input id="mw" placeholder="What for" aria-label="What for">
+        <input id="ma" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
+        <select id="mk" aria-label="Kind"><option>Paid</option><option>Deduction</option></select>
+        <input id="md" type="date" aria-label="Date" required>
+        <button>Add</button>
+      </form>
+      <div id="money"></div>
+    </div>
+    <div id="v-reno" class="view" hidden>
+      <div class="seg" id="rseg">
+        <button type="button" data-r="bids" aria-pressed="true">Bids</button>
+        <button type="button" data-r="compare" aria-pressed="false">Compare</button>
+        <button type="button" data-r="package" aria-pressed="false">Package</button>
+      </div>
+      <div id="r-bids">
+        <p class="hint">One card per contractor. Fill in their totals and answers as bids come in, and open Line items to log the inclusions checklist.</p>
+        <form id="bf" class="row card">
+          <input id="bc" placeholder="Contractor name" aria-label="Contractor name" required>
+          <input id="bk" placeholder="Contact (phone or email)" aria-label="Contact">
+          <button>Add contractor</button>
+        </form>
+        <div id="bids"></div>
+      </div>
+      <div id="r-compare" hidden>
+        <p class="hint">Bids side by side. The lowest total in each row is marked.</p>
+        <div class="scroll"><table id="cmp" class="cmp"></table></div>
+      </div>
+      <div id="r-package" hidden><article id="pkg" class="doc"></article></div>
+    </div>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-v="board" aria-pressed="true">Board</button>
+    <button data-v="inbox" aria-pressed="false">Inbox <span id="inn" class="badge" hidden></span></button>
+    <button data-v="lists" aria-pressed="false">Lists</button>
+    <button data-v="money" aria-pressed="false">Money</button>
+    <button data-v="reno" aria-pressed="false">Reno</button>
+  </nav>
+</section>
+
+<div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

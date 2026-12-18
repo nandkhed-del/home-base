@@ -1,0 +1,106 @@
+-- Home Base: run this once in Supabase (SQL Editor > New query > paste > Run).
+-- Your email addresses go in seed.sql (kept off GitHub), not here.
+-- This file is public on GitHub, so it holds structure only. Personal content goes in seed.sql.
+create table if not exists members (email text primary key);
+
+-- Only people on the members list can read or change anything.
+create or replace function is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from members where lower(email) = lower(auth.jwt() ->> 'email'));
+$$;
+
+create table if not exists tasks (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  area text not null default 'Home & help',
+  owner text not null default 'Both',
+  due date,
+  notes text default '',
+  recur text default '',            -- '', weekly, monthly, yearly
+  checklist text,                   -- null = on the board; otherwise the checklist name
+  done boolean not null default false,
+  done_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists dates (
+  id uuid primary key default gen_random_uuid(),
+  label text not null,
+  date date not null
+);
+
+create table if not exists ledger (
+  id uuid primary key default gen_random_uuid(),
+  date date not null default current_date,
+  payee text not null,
+  what text default '',
+  amount numeric(10,2) not null,
+  kind text not null default 'Paid', -- Paid or Deduction
+  created_at timestamptz not null default now()
+);
+
+create table if not exists inbox (
+  id uuid primary key default gen_random_uuid(),
+  body text default '',
+  image_path text,
+  created_at timestamptz not null default now()
+);
+
+alter table members enable row level security;
+alter table tasks enable row level security;
+alter table dates enable row level security;
+alter table ledger enable row level security;
+alter table inbox enable row level security;
+
+create policy "members read" on members for select using (is_member());
+create policy "household tasks" on tasks for all using (is_member()) with check (is_member());
+create policy "household dates" on dates for all using (is_member()) with check (is_member());
+create policy "household ledger" on ledger for all using (is_member()) with check (is_member());
+create policy "household inbox" on inbox for all using (is_member()) with check (is_member());
+
+-- Private storage for inbox screenshots.
+insert into storage.buckets (id, name, public) values ('inbox', 'inbox', false) on conflict do nothing;
+create policy "household screenshots read" on storage.objects for select using (bucket_id = 'inbox' and is_member());
+create policy "household screenshots add" on storage.objects for insert with check (bucket_id = 'inbox' and is_member());
+create policy "household screenshots delete" on storage.objects for delete using (bucket_id = 'inbox' and is_member());
+
+
+-- Renovation: contractor bids, line-item prices, and reference docs.
+create table if not exists bids (
+  id uuid primary key default gen_random_uuid(),
+  contractor text not null,
+  contact text default '',
+  status text not null default 'Invited',   -- Invited, Walkthrough, Bid received, Declined, Selected
+  phase1 numeric(12,2),
+  phase2 numeric(12,2),
+  together numeric(12,2),
+  start_date text default '',
+  duration text default '',
+  move_out text default '',
+  notes text default '',
+  created_at timestamptz not null default now()
+);
+create table if not exists bid_lines (
+  bid_id uuid not null references bids(id) on delete cascade,
+  item text not null,
+  status text default '',                   -- Included, Excluded, Allowance
+  price numeric(12,2),
+  primary key (bid_id, item)
+);
+create table if not exists docs (
+  id text primary key,
+  title text not null,
+  body text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table bids enable row level security;
+alter table bid_lines enable row level security;
+alter table docs enable row level security;
+create policy "household bids" on bids for all using (is_member()) with check (is_member());
+create policy "household bid lines" on bid_lines for all using (is_member()) with check (is_member());
+create policy "household docs" on docs for all using (is_member()) with check (is_member());
+
+-- Live updates between your phones.
+alter publication supabase_realtime add table tasks, dates, ledger, inbox, bids, bid_lines, docs;
+
+-- Your own starter content is in seed.sql, which stays off GitHub. Run it after this file.

@@ -1,0 +1,458 @@
+// Home base — shared family to-dos, inbox, checklists and money, backed by Supabase.
+{
+const AREAS = [["Baby","#d9457a"],["Move","#2a78cc"],["Eshaan","#d9730d"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"],["Renovation","#8a5a2b"]];
+const WHO = ["Both","Nandini","Aditya"];
+const RECUR = {"":"One-time",weekly:"Weekly",monthly:"Monthly",yearly:"Yearly"};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2,"0");
+const iso = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
+const today = () => iso(new Date());
+const days = s => Math.round((parse(s) - parse(today())) / 864e5);
+const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
+const money = n => Number(n).toLocaleString(undefined,{style:"currency",currency:"USD"});
+const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
+const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
+const ropts = sel => Object.entries(RECUR).map(([v,l]) => `<option value="${v}"${v===(sel||"")?" selected":""}>${l}</option>`).join("");
+
+const cfg = window.HOME_CONFIG || {};
+if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
+  document.body.innerHTML = '<p style="padding:24px;font:16px system-ui">Add your Supabase URL and key to config.js to finish setup.</p>';
+  throw new Error("config missing");
+}
+const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+
+const S = { bids:[], lines:[], docs:[], rview:"bids", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
+let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
+
+// ---------- helpers ----------
+function status(msg){ $("status").textContent = msg || ""; }
+function fail(e){ console.error(e); status("Something didn't save. Check your connection and try again."); }
+async function run(q){ const { data, error } = await q; if (error) { fail(error); return null; } return data ?? true; }
+function toast(msg, fn){ $("tm").textContent = msg; undoFn = fn; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
+$("undo").addEventListener("click", () => { if (undoFn) undoFn(); undoFn = null; $("toast").hidden = true; });
+function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid"); }
+document.addEventListener("focusout", () => setTimeout(() => { if (pending && !editing()) renderAll(); }, 0));
+
+// ---------- sign in ----------
+let pendingEmail = "";
+$("lf").addEventListener("submit", async e => {
+  e.preventDefault(); pendingEmail = $("le").value.trim().toLowerCase();
+  $("lmsg").textContent = "Sending…";
+  const { error } = await sb.auth.signInWithOtp({ email: pendingEmail, options: { shouldCreateUser: true } });
+  if (error) { $("lmsg").textContent = error.message; return; }
+  $("lf").hidden = true; $("cf").hidden = false; $("lc").focus();
+  $("lmsg").textContent = "Check your email for the code.";
+});
+$("cf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.verifyOtp({ email: pendingEmail, token: $("lc").value.trim(), type: "email" });
+  if (error) { $("lmsg").textContent = "That code didn't work. Try again or send a new one."; return; }
+});
+$("out").addEventListener("click", () => sb.auth.signOut());
+
+sb.auth.onAuthStateChange((_ev, session) => { session ? start(session) : showLogin(); });
+function showLogin(){ if (chan) { sb.removeChannel(chan); chan = null; } $("app").hidden = true; $("login").hidden = false; $("lf").hidden = false; $("cf").hidden = true; $("lmsg").textContent = ""; }
+
+let started = false;
+async function start(session){
+  if (started) return; started = true;
+  $("login").hidden = true; $("app").hidden = false;
+  status("Loading…");
+  const me = await run(sb.from("members").select("email"));
+  if (!me || !me.length) { status(`${session.user.email} isn't on the household list. Add it to the members table in Supabase.`); started = false; return; }
+  await loadAll();
+  chan = sb.channel("home")
+    .on("postgres_changes", { event:"*", schema:"public" }, () => { clearTimeout(reloadT); reloadT = setTimeout(loadAll, 300); })
+    .subscribe();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && started) loadAll(); });
+
+async function loadAll(){
+  const res = await Promise.all([
+    sb.from("tasks").select("*"), sb.from("dates").select("*"),
+    sb.from("ledger").select("*").order("date",{ascending:false}), sb.from("inbox").select("*").order("created_at",{ascending:false}),
+    sb.from("bids").select("*").order("created_at"), sb.from("bid_lines").select("*"), sb.from("docs").select("*")
+  ]);
+  const bad = res.find(r => r.error); if (bad) { fail(bad.error); return; }
+  [S.tasks, S.dates, S.ledger, S.inbox, S.bids, S.lines, S.docs] = res.map(r => r.data);
+  status(""); renderAll();
+}
+
+// ---------- tabs ----------
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.view = b.dataset.v;
+  for (const x of $("tabs").children) x.setAttribute("aria-pressed", x === b);
+  for (const v of ["board","inbox","lists","money","reno"]) $("v-"+v).hidden = v !== S.view;
+  scrollTo(0,0);
+});
+
+function renderAll(){
+  if (editing()) { pending = true; return; }
+  pending = false;
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno();
+}
+
+// ---------- big dates ----------
+function renderDates(){
+  const l = [...S.dates].sort((a,b) => a.date.localeCompare(b.date));
+  $("dates").innerHTML = l.map(d => { const n = days(d.date);
+    return `<div class="dt"><b>${n < 0 ? "Past" : n === 0 ? "Today" : n}</b><span>${n > 0 ? (n === 1 ? "day to " : "days to ") : ""}${esc(d.label)}</span><small>${esc(fmt(d.date))}</small><button type="button" class="rm" data-id="${esc(d.id)}" aria-label="Remove ${esc(d.label)}">×</button></div>`;
+  }).join("") + `<button type="button" class="addd" id="addd">+ Big date</button>`;
+}
+$("dates").addEventListener("click", async e => {
+  if (e.target.closest("#addd")) { $("df").hidden = !$("df").hidden; if (!$("df").hidden) $("dl").focus(); return; }
+  const rm = e.target.closest(".rm"); if (!rm) return;
+  const d = S.dates.find(x => x.id === rm.dataset.id);
+  S.dates = S.dates.filter(x => x.id !== rm.dataset.id); renderDates();
+  await run(sb.from("dates").delete().eq("id", rm.dataset.id));
+  if (d) toast("Removed " + d.label, () => run(sb.from("dates").insert(d)).then(loadAll));
+});
+$("df").addEventListener("submit", async e => {
+  e.preventDefault();
+  await run(sb.from("dates").insert({ label: $("dl").value.trim(), date: $("dd").value }));
+  $("dl").value = ""; $("dd").value = ""; $("df").hidden = true; loadAll();
+});
+
+// ---------- board ----------
+$("a").innerHTML = opts(AREAS.map(x => x[0]), "Home & help");
+$("o").innerHTML = opts(WHO, "Both");
+function chips(){
+  $("who").innerHTML = ["All",...WHO].map(v => `<button type="button" data-w="${esc(v)}" aria-pressed="${v===S.who}">${v==="All"?"Everyone":v==="Both"?"Shared":esc(v)}</button>`).join("");
+  $("areas").innerHTML = ["All",...AREAS.map(x => x[0])].map(v => `<button type="button" data-ar="${esc(v)}" aria-pressed="${v===S.area}" style="--c:${v==="All"?"#1c1a2e":col(v)}">${v==="All"?"All areas":esc(v)}</button>`).join("");
+}
+chips();
+$("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; chips(); renderBoard(); } });
+$("areas").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.area = b.dataset.ar; chips(); renderBoard(); } });
+
+function row(t){
+  const late = t.due && !t.done && days(t.due) < 0, open = S.open === t.id;
+  return `<li class="task${t.done?" done":""}" data-id="${esc(t.id)}" style="--c:${col(t.area)}">
+<input type="checkbox" class="ck" ${t.done?"checked":""} aria-label="Mark done: ${esc(t.title)}">
+<div><button type="button" class="ttl" aria-expanded="${open}">${esc(t.title)}</button>
+<div class="meta"><span class="ar">${esc(t.area)}</span><span>${t.owner==="Both"?"Both of you":esc(t.owner)}</span>${t.due?`<span class="${late?"late":""}">${late?"Overdue, ":""}${esc(fmt(t.due))}</span>`:""}${t.recur?`<span>Repeats ${esc(RECUR[t.recur]||"").toLowerCase()}</span>`:""}</div>
+${t.notes && !open ? `<p class="nt">${esc(t.notes)}</p>` : ""}
+${open ? `<div class="edit">
+<label>To-do<input data-f="title" value="${esc(t.title)}"></label>
+<div class="g"><label>Area<select data-f="area">${opts(AREAS.map(x=>x[0]),t.area)}</select></label>
+<label>Who<select data-f="owner">${opts(WHO,t.owner)}</select></label>
+<label>Due<input type="date" data-f="due" value="${esc(t.due||"")}"></label>
+<label>Repeats<select data-f="recur">${ropts(t.recur)}</select></label></div>
+<label>Notes<textarea data-f="notes" rows="3">${esc(t.notes||"")}</textarea></label>
+<div class="acts"><button type="button" class="del">Delete</button><button type="button" class="cls">Close</button></div></div>` : ""}
+</div></li>`;
+}
+function renderBoard(){
+  const vis = S.tasks.filter(t => !t.checklist && (S.who==="All" || t.owner===S.who || (S.who!=="Both" && t.owner==="Both")) && (S.area==="All" || t.area===S.area));
+  const by = (a,b) => (a.due||"9999").localeCompare(b.due||"9999") || a.title.localeCompare(b.title);
+  const b = [[],[],[]];
+  for (const t of vis.filter(t => !t.done).sort(by)) { const n = t.due ? days(t.due) : Infinity; b[n<=7?0:n<=30?1:2].push(t); }
+  b.forEach((l,i) => { $("c"+i).innerHTML = l.length ? l.map(row).join("") : `<li class="empty">Nothing here.</li>`; $("n"+i).textContent = l.length; });
+  const dn = vis.filter(t => t.done).sort((x,y) => String(y.done_at||"").localeCompare(String(x.done_at||""))).slice(0,50);
+  $("c3").innerHTML = dn.map(row).join(""); $("dn").textContent = vis.filter(t => t.done).length;
+}
+
+function nextDue(t){
+  const d = parse(t.due || today());
+  if (t.recur === "weekly") d.setDate(d.getDate()+7);
+  else if (t.recur === "monthly") d.setMonth(d.getMonth()+1);
+  else if (t.recur === "yearly") d.setFullYear(d.getFullYear()+1);
+  return iso(d);
+}
+async function update(id, patch){
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  Object.assign(t, patch); renderAll();
+  await run(sb.from("tasks").update(patch).eq("id", id));
+}
+async function toggleDone(id, done){
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  await update(id, { done, done_at: done ? new Date().toISOString() : null });
+  if (done && t.recur) {
+    const { id:_i, created_at:_c, done:_d, done_at:_da, ...rest } = t;
+    await run(sb.from("tasks").insert({ ...rest, due: nextDue(t), done:false }));
+    toast("Done. Next one added for " + fmt(nextDue(t)));
+    loadAll();
+  }
+}
+async function removeTask(id){
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  S.open = null; if (document.activeElement) document.activeElement.blur();
+  S.tasks = S.tasks.filter(x => x.id !== id); renderAll();
+  await run(sb.from("tasks").delete().eq("id", id));
+  toast("Deleted " + t.title, () => run(sb.from("tasks").insert(t)).then(loadAll));
+}
+
+document.addEventListener("click", e => {
+  const li = e.target.closest(".task"); if (!li) return; const id = li.dataset.id;
+  if (e.target.closest(".ttl")) {
+    S.open = S.open === id ? null : id; if (document.activeElement) document.activeElement.blur(); renderAll();
+    if (S.open) document.querySelector(`.task[data-id="${CSS.escape(id)}"] [data-f=title]`)?.focus();
+  } else if (e.target.closest(".cls")) { S.open = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".del")) removeTask(id);
+});
+document.addEventListener("change", e => {
+  const li = e.target.closest(".task"); if (!li) return; const id = li.dataset.id;
+  if (e.target.classList.contains("ck")) toggleDone(id, e.target.checked);
+  else if (e.target.dataset.f) {
+    const f = e.target.dataset.f; let v = e.target.value;
+    if (f === "title" && !v.trim()) return;
+    if (f === "due" && !v) v = null;
+    update(id, { [f]: v });
+  }
+});
+$("add").addEventListener("submit", async e => {
+  e.preventDefault(); const title = $("t").value.trim(); if (!title) return;
+  const row = { title, area:$("a").value, owner:$("o").value, due:$("d").value || null, recur:$("r").value };
+  $("t").value = ""; $("d").value = ""; $("r").value = ""; $("t").focus();
+  await run(sb.from("tasks").insert(row)); loadAll();
+});
+
+// ---------- inbox ----------
+$("inf-file").addEventListener("change", () => { $("fname").textContent = $("inf-file").files[0]?.name || ""; });
+$("inf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = $("inb").value.trim(), file = $("inf-file").files[0];
+  if (!body && !file) return;
+  status("Saving…");
+  let image_path = null;
+  if (file) {
+    image_path = crypto.randomUUID() + "." + ((file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g,"") || "png");
+    const { error } = await sb.storage.from("inbox").upload(image_path, file, { contentType: file.type || "image/png" });
+    if (error) { fail(error); return; }
+  }
+  await run(sb.from("inbox").insert({ body, image_path }));
+  $("inb").value = ""; $("inf-file").value = ""; $("fname").textContent = "";
+  loadAll();
+});
+const urlCache = {};
+async function signed(path){
+  if (urlCache[path]) return urlCache[path];
+  const { data } = await sb.storage.from("inbox").createSignedUrl(path, 3600);
+  return (urlCache[path] = data?.signedUrl || "");
+}
+function renderInbox(){
+  const n = S.inbox.length;
+  $("inn").hidden = !n; $("inn").textContent = n;
+  $("inlist").innerHTML = n ? S.inbox.map(i => {
+    const conv = S.converting === i.id;
+    const first = (i.body || "").split("\n")[0].slice(0,120);
+    return `<li class="inb" data-id="${esc(i.id)}">
+${i.image_path ? `<img alt="Screenshot" data-path="${esc(i.image_path)}">` : ""}
+${i.body ? `<p>${esc(i.body)}</p>` : ""}
+<span class="hint">Added ${esc(fmt(i.created_at.slice(0,10)))}</span>
+${conv ? `<div class="conv edit">
+<label>To-do<input class="cv-t" value="${esc(first)}" placeholder="What needs doing?"></label>
+<div class="g"><label>Area<select class="cv-a">${opts(AREAS.map(x=>x[0]),"Home & help")}</select></label>
+<label>Who<select class="cv-o">${opts(WHO,"Both")}</select></label>
+<label>Due<input type="date" class="cv-d"></label>
+<label>Repeats<select class="cv-r">${ropts("")}</select></label></div>
+<div class="acts"><button type="button" class="cv-cancel">Cancel</button><button type="button" class="cv-save" style="background:var(--ink);color:var(--bg)">Add to board</button></div></div>`
+: `<div class="row"><button type="button" class="cv-go">Make it a to-do</button><button type="button" class="sec cv-clear">Clear</button></div>`}
+</li>`;
+  }).join("") : `<li class="empty">Inbox is empty.</li>`;
+  for (const img of $("inlist").querySelectorAll("img[data-path]")) signed(img.dataset.path).then(u => { if (u.startsWith("https://")) img.src = u; });
+}
+async function clearInbox(i){
+  S.inbox = S.inbox.filter(x => x.id !== i.id); renderAll();
+  await run(sb.from("inbox").delete().eq("id", i.id));
+  if (i.image_path) await sb.storage.from("inbox").remove([i.image_path]);
+}
+$("inlist").addEventListener("click", async e => {
+  const li = e.target.closest(".inb"); if (!li) return;
+  const i = S.inbox.find(x => x.id === li.dataset.id); if (!i) return;
+  if (e.target.closest(".cv-go")) { S.converting = i.id; renderAll(); $("inlist").querySelector(`[data-id="${CSS.escape(i.id)}"] .cv-t`)?.focus(); }
+  else if (e.target.closest(".cv-cancel")) { S.converting = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".cv-clear")) clearInbox(i);
+  else if (e.target.closest(".cv-save")) {
+    const title = li.querySelector(".cv-t").value.trim(); if (!title) return;
+    const row = { title, area: li.querySelector(".cv-a").value, owner: li.querySelector(".cv-o").value, due: li.querySelector(".cv-d").value || null, recur: li.querySelector(".cv-r").value, notes: i.body || "" };
+    S.converting = null; document.activeElement?.blur();
+    await run(sb.from("tasks").insert(row));
+    await clearInbox(i);
+    toast("Added to the board"); loadAll();
+  }
+});
+
+// ---------- checklists ----------
+function renderLists(){
+  const names = [...new Set([...S.tasks.filter(t => t.checklist).map(t => t.checklist), ...S.newLists])];
+  $("lists").innerHTML = names.map(name => {
+    const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || a.title.localeCompare(b.title));
+    const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
+    return `<section class="list" data-list="${esc(name)}">
+<h2>${esc(name)} <small>${done} of ${items.length}</small></h2>
+<div class="bar"><i style="width:${pct}%"></i></div>
+<ul>${items.map(row).join("")}</ul>
+<form class="row additem"><input placeholder="Add to ${esc(name)}" aria-label="Add to ${esc(name)}"><button>Add</button></form>
+</section>`;
+  }).join("") || `<p class="empty">No checklists yet.</p>`;
+}
+$("lists").addEventListener("submit", async e => {
+  e.preventDefault();
+  const sec = e.target.closest(".list"), inp = e.target.querySelector("input"), title = inp.value.trim(); if (!title) return;
+  const name = sec.dataset.list, sample = S.tasks.find(t => t.checklist === name);
+  inp.value = "";
+  await run(sb.from("tasks").insert({ title, checklist: name, area: sample?.area || "Home & help", owner: sample?.owner || "Both" }));
+  S.newLists = S.newLists.filter(n => n !== name); loadAll();
+});
+$("nl").addEventListener("submit", e => {
+  e.preventDefault(); const n = $("nln").value.trim(); if (!n) return;
+  if (!S.newLists.includes(n)) S.newLists.push(n); $("nln").value = ""; renderLists();
+});
+
+// ---------- money ----------
+$("md").value = today();
+function renderMoney(){
+  const payees = [...new Set(S.ledger.map(x => x.payee))];
+  $("payees").innerHTML = payees.map(p => `<option value="${esc(p)}">`).join("");
+  const months = {};
+  for (const x of S.ledger) (months[x.date.slice(0,7)] ||= []).push(x);
+  $("money").innerHTML = Object.keys(months).sort().reverse().map(m => {
+    const rows = months[m], tot = {};
+    for (const x of rows) { tot[x.payee] ||= { paid:0, ded:0 }; tot[x.payee][x.kind === "Deduction" ? "ded" : "paid"] += Number(x.amount); }
+    const label = parse(m + "-01").toLocaleDateString(undefined, { month:"long", year:"numeric" });
+    return `<section class="mon"><h2>${esc(label)}</h2>
+<div class="tot">${Object.entries(tot).map(([p,v]) => `<span>${esc(p)}: ${esc(money(v.paid))} paid${v.ded ? `, ${esc(money(v.ded))} taken off` : ""}</span>`).join("")}</div>
+<ul>${rows.map(x => `<li class="led" data-id="${esc(x.id)}"><div><b>${esc(x.payee)}</b>${x.what ? ` · ${esc(x.what)}` : ""}<div class="meta">${esc(fmt(x.date))} · ${esc(x.kind)}</div></div><b class="${x.kind==="Deduction"?"neg":""}">${x.kind==="Deduction"?"−":""}${esc(money(x.amount))}</b><button type="button" class="x" aria-label="Delete entry">×</button></li>`).join("")}</ul></section>`;
+  }).join("") || `<p class="empty">No entries yet. Add a payment above.</p>`;
+}
+$("mf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const row = { payee:$("mp").value.trim(), what:$("mw").value.trim(), amount:Number($("ma").value), kind:$("mk").value, date:$("md").value };
+  if (!row.payee || !(row.amount >= 0)) return;
+  $("mw").value = ""; $("ma").value = "";
+  await run(sb.from("ledger").insert(row)); loadAll();
+});
+$("money").addEventListener("click", async e => {
+  const b = e.target.closest(".x"); if (!b) return;
+  const id = b.closest(".led").dataset.id, x = S.ledger.find(r => r.id === id);
+  S.ledger = S.ledger.filter(r => r.id !== id); renderMoney();
+  await run(sb.from("ledger").delete().eq("id", id));
+  if (x) toast("Entry deleted", () => run(sb.from("ledger").insert(x)).then(loadAll));
+});
+
+
+// ---------- renovation ----------
+const ITEMS = [
+ ["Drawings, engineering, Title 24, design review",1],["Soils report",1],["Permits and city fees",1],["Lifting and shoring",1],
+ ["Utility disconnect and reconnect",1],["Foundation and slab",1],["Perimeter drain, sump, waterproofing",1],
+ ["Seismic: anchor bolts, shear walls, connections",1],["Chimney removal, full height, with roof patch",1],["Framing and beams",1],
+ ["Siding and shear wall",1],["Windows and exterior doors",1],["200A service upgrade",1],["Whole-house rewire",1],
+ ["Plumbing: basement and new baths",1],["Upstairs in-wall repipe and meter line",1],["HVAC and water heater (all-electric)",1],
+ ["Insulation and sound insulation",1],["Drywall and upstairs plaster patching",1],["Front stairs and handrail",1],
+ ["Rear courtyard steps and area drain",1],["Lead and asbestos",1],
+ ["Interior stair",2],["Bathroom finishes (labor)",2],["Flooring, doors, trim, paint (labor)",2],["Closets and laundry cabinets",2],
+ ["Installing owner-supplied items",2],["Debris removal and site protection",0]];
+const BSTAT = ["Invited","Walkthrough","Bid received","Declined","Selected"];
+const num = v => (v === null || v === undefined || v === "") ? null : Number(v);
+const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === item) || {};
+
+$("rseg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; S.rview = b.dataset.r;
+  for (const x of $("rseg").children) x.setAttribute("aria-pressed", x === b);
+  for (const v of ["bids","compare","package"]) $("r-"+v).hidden = v !== S.rview;
+});
+
+function bidCard(b){
+  const open = S.openBid === b.id;
+  const filled = ITEMS.filter(([it]) => line(b.id, it).status).length;
+  const lineTotal = ITEMS.reduce((s,[it]) => s + (num(line(b.id, it).price) || 0), 0);
+  const inp = (f, label, type="text") => `<label>${label}<input data-bf="${f}" type="${type}"${type==="number"?' inputmode="decimal" step="1000"':""} value="${esc(b[f] ?? "")}"></label>`;
+  const lineRow = ([it]) => { const l = line(b.id, it);
+    return `<div class="line"><span>${esc(it)}</span><select data-li="${esc(it)}" data-lf="status" aria-label="${esc(it)}: included?"><option value=""></option>${["Included","Excluded","Allowance"].map(s => `<option${l.status===s?" selected":""}>${s}</option>`).join("")}</select><input data-li="${esc(it)}" data-lf="price" type="number" inputmode="decimal" placeholder="$" aria-label="${esc(it)}: price" value="${esc(l.price ?? "")}"></div>`; };
+  return `<section class="bid${b.status==="Selected"?" sel":b.status==="Declined"?" dec":""}" data-bid="${esc(b.id)}">
+<div class="hd"><b>${esc(b.contractor)}</b><select data-bf="status" aria-label="Status" style="width:auto">${BSTAT.map(s => `<option${b.status===s?" selected":""}>${s}</option>`).join("")}</select></div>
+${b.contact ? `<span class="hint">${esc(b.contact)}</span>` : ""}
+<div class="g3">${inp("phase1","Phase 1 $","number")}${inp("phase2","Phase 2 $","number")}${inp("together","Both together $","number")}</div>
+<div class="g3">${inp("start_date","Could start")}${inp("duration","Duration")}${inp("move_out","Move-out time")}</div>
+<label>Answers and notes (lift height, references, design review, warranty, layout ideas)<textarea data-bf="notes" rows="4">${esc(b.notes||"")}</textarea></label>
+<div class="row"><button type="button" class="sec b-lines" aria-expanded="${open}">${open?"Hide":"Line items"} (${filled} of ${ITEMS.length} filled${lineTotal?`, ${esc(usd0(lineTotal))}`:""})</button><button type="button" class="sec b-del" style="color:var(--acc)">Remove</button></div>
+${open ? `<div class="lines"><div class="ph">Phase 1: shell</div>${ITEMS.filter(x=>x[1]===1).map(lineRow).join("")}<div class="ph">Phase 2: finish</div>${ITEMS.filter(x=>x[1]===2).map(lineRow).join("")}<div class="ph">Both phases</div>${ITEMS.filter(x=>x[1]===0).map(lineRow).join("")}</div>` : ""}
+</section>`;
+}
+
+const usd0 = n => Number(n).toLocaleString(undefined,{style:"currency",currency:"USD",maximumFractionDigits:0});
+function cmpCell(v, low){ return v === null ? "—" : `<span class="${v===low?"low":""}">${esc(usd0(v))}</span>`; }
+function renderReno(){
+  $("bids").innerHTML = S.bids.length ? S.bids.map(bidCard).join("") : `<p class="empty">No contractors yet. Add the firms you're sending the package to.</p>`;
+  const live = S.bids.filter(b => b.status !== "Declined");
+  if (!live.length) { $("cmp").innerHTML = `<tr><td class="empty">Add contractors on the Bids screen to compare them here.</td></tr>`; }
+  else {
+    const lowOf = vals => { const n = vals.filter(v => v !== null); return n.length > 1 ? Math.min(...n) : null; };
+    const moneyRow = (label, get) => { const vals = live.map(get); const lo = lowOf(vals); return `<tr><td>${label}</td>${vals.map(v => `<td>${cmpCell(v, lo)}</td>`).join("")}</tr>`; };
+    const textRow = (label, f) => `<tr><td>${label}</td>${live.map(b => `<td>${esc(b[f] || "—")}</td>`).join("")}</tr>`;
+    const itemRow = ([it]) => { const vals = live.map(b => num(line(b.id, it).price)); const lo = lowOf(vals);
+      return `<tr><td>${esc(it)}</td>${live.map((b,k) => { const l = line(b.id, it); if (!l.status && vals[k] === null) return "<td>—</td>";
+        if (l.status === "Excluded") return `<td><span class="ex">Excluded</span></td>`;
+        return `<td>${l.status === "Allowance" ? "Allowance " : ""}${vals[k] === null ? esc(l.status || "") : cmpCell(vals[k], lo)}</td>`; }).join("")}</tr>`; };
+    const excl = live.map(b => ITEMS.filter(([it]) => line(b.id, it).status === "Excluded").length);
+    $("cmp").innerHTML = `<thead><tr><th></th>${live.map(b => `<th>${esc(b.contractor)}</th>`).join("")}</tr></thead><tbody>
+${textRow("Status","status")}
+${moneyRow("Phase 1", b => num(b.phase1))}${moneyRow("Phase 2", b => num(b.phase2))}${moneyRow("Both together", b => num(b.together))}
+${textRow("Could start","start_date")}${textRow("Duration","duration")}${textRow("Move-out time","move_out")}
+<tr><td>Items excluded</td>${excl.map(n => `<td class="${n?"ex":""}">${n}</td>`).join("")}</tr>
+<tr class="sec"><td colspan="${live.length+1}">Phase 1: shell</td></tr>${ITEMS.filter(x=>x[1]===1).map(itemRow).join("")}
+<tr class="sec"><td colspan="${live.length+1}">Phase 2: finish</td></tr>${ITEMS.filter(x=>x[1]===2).map(itemRow).join("")}
+<tr class="sec"><td colspan="${live.length+1}">Both phases</td></tr>${ITEMS.filter(x=>x[1]===0).map(itemRow).join("")}</tbody>`;
+  }
+  const doc = S.docs.find(d => d.id === "reno-package");
+  $("pkg").innerHTML = doc ? `<h2>${esc(doc.title)}</h2>` + md(doc.body) : `<p class="empty">The bid package loads when you run seed.sql in Supabase.</p>`;
+}
+
+function md(src){
+  const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const L = String(src).split("\n"); let h = "", i = 0;
+  const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+  while (i < L.length) {
+    const l = L[i];
+    if (/^## /.test(l)) { h += `<h3>${inl(l.slice(3))}</h3>`; i++; }
+    else if (/^\|/.test(l)) { const rows = []; while (i < L.length && /^\|/.test(L[i])) rows.push(L[i++]);
+      const head = cells(rows[0]), body = rows.slice(2).map(cells);
+      h += `<div class="scroll"><table class="stack"><thead><tr>${head.map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map((c,k) => `<td data-l="${esc(head[k]||"")}">${inl(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`; }
+    else if (/^- /.test(l)) { const it = []; while (i < L.length && /^- /.test(L[i])) it.push(L[i++].slice(2)); h += `<ul class="md">${it.map(x => `<li>${inl(x)}</li>`).join("")}</ul>`; }
+    else if (/^\d+\. /.test(l)) { const it = []; while (i < L.length && /^\d+\. /.test(L[i])) it.push(L[i++].replace(/^\d+\. /, "")); h += `<ol class="md">${it.map(x => `<li>${inl(x)}</li>`).join("")}</ol>`; }
+    else { if (l.trim()) h += `<p>${inl(l)}</p>`; i++; }
+  }
+  return h;
+}
+
+$("bf").addEventListener("submit", async e => {
+  e.preventDefault(); const contractor = $("bc").value.trim(); if (!contractor) return;
+  const row = { contractor, contact: $("bk").value.trim() };
+  $("bc").value = ""; $("bk").value = "";
+  await run(sb.from("bids").insert(row)); loadAll();
+});
+$("bids").addEventListener("click", async e => {
+  const card = e.target.closest(".bid"); if (!card) return; const id = card.dataset.bid;
+  if (e.target.closest(".b-lines")) { S.openBid = S.openBid === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".b-del")) {
+    const b = S.bids.find(x => x.id === id), ls = S.lines.filter(l => l.bid_id === id);
+    document.activeElement?.blur(); S.bids = S.bids.filter(x => x.id !== id); renderAll();
+    await run(sb.from("bids").delete().eq("id", id));
+    if (b) toast("Removed " + b.contractor, async () => { await run(sb.from("bids").insert(b)); if (ls.length) await run(sb.from("bid_lines").insert(ls)); loadAll(); });
+  }
+});
+$("bids").addEventListener("change", async e => {
+  const card = e.target.closest(".bid"); if (!card) return; const id = card.dataset.bid;
+  const el = e.target;
+  if (el.dataset.bf) {
+    const f = el.dataset.bf, v = el.type === "number" ? num(el.value) : el.value;
+    const b = S.bids.find(x => x.id === id); if (b) b[f] = v;
+    await run(sb.from("bids").update({ [f]: v }).eq("id", id));
+    if (f === "status") { document.activeElement?.blur(); renderAll(); }
+  } else if (el.dataset.li) {
+    const item = el.dataset.li, cur = { ...line(id, item) }, f = el.dataset.lf;
+    cur[f] = f === "price" ? num(el.value) : el.value;
+    const row = { bid_id: id, item, status: cur.status || "", price: cur.price ?? null };
+    const i = S.lines.findIndex(l => l.bid_id === id && l.item === item);
+    if (i >= 0) S.lines[i] = row; else S.lines.push(row);
+    await run(sb.from("bid_lines").upsert(row, { onConflict: "bid_id,item" }));
+  }
+});
+
+// ---------- offline shell ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}

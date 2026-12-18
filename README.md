@@ -1,0 +1,36 @@
+# Home base
+
+A shared family app: to-do board, countdown to big dates, screenshot inbox, recurring items, checklists and household money. Works on iPhone and Android from the home screen.
+
+## Setup (about 15 minutes, once)
+
+### 1. Supabase: the shared database (free)
+1. Go to supabase.com, sign in with your personal GitHub, and create a new project (any name, pick a region near you, save the database password somewhere safe).
+2. Open **SQL Editor > New query**. Paste all of `schema.sql` and click **Run**. (It's structure only, no personal data.)
+3. Open a second new query. Paste your private `seed.sql` (sent to you separately, never put it on GitHub). Replace `YOUR-EMAIL@example.com` and `ADITYA-EMAIL@example.com` at the top with your two personal emails. Click **Run**.
+4. Open **Authentication > Email Templates > Magic Link**. Add this line to the message body: `Your code: {{ .Token }}` and save. (The app signs in with that code. A code is used instead of a link because on iPhone a link would open Safari, not the home-screen app.)
+5. Open **Authentication > Sign In / Providers** and make sure Email is on.
+6. Open **Project Settings > API**. Copy the **Project URL** and the **anon public** key into `config.js`.
+
+### 2. GitHub Pages: hosting (free)
+1. Create a new repository on your personal GitHub, e.g. `home-base`. It can be private only on a paid GitHub plan; on a free plan Pages needs a public repo. Your data stays private either way, because it lives in Supabase behind the members list, not in the code.
+2. Upload every file in this folder (Add file > Upload files), including your edited `config.js`.
+3. Go to **Settings > Pages**, set Source to **Deploy from a branch**, branch `main`, folder `/ (root)`. Save.
+4. After a minute your app is at `https://YOUR-USERNAME.github.io/home-base/`.
+5. Back in Supabase, **Authentication > URL Configuration**: set Site URL to that address.
+
+### 3. Put it on your phones
+- **iPhone (Safari):** open the address, tap Share, then **Add to Home Screen**.
+- **Android (Chrome):** open the address, tap the ⋮ menu, then **Install app** (or Add to Home screen).
+- Sign in with your email and the code that arrives.
+
+## Using it
+- **Board:** add a to-do with area, who and due date. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
+- **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
+- **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
+- **Reno:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
+- **Money:** log payments and anything taken off what you owe.
+- **Big dates:** tap "+ Big date" in the yellow header.
+
+## Adding someone else
+Add their email to the `members` table in Supabase (Table Editor > members > Insert row).
