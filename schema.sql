@@ -78,6 +78,7 @@ create table if not exists bids (
   duration text default '',
   move_out text default '',
   notes text default '',
+  folder text default '',
   created_at timestamptz not null default now()
 );
 create table if not exists bid_lines (
@@ -93,6 +94,16 @@ create table if not exists docs (
   body text not null default '',
   updated_at timestamptz not null default now()
 );
+create table if not exists links (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  url text not null,
+  grp text default 'Purchase and offer',
+  sort int,
+  created_at timestamptz not null default now()
+);
+alter table links enable row level security;
+create policy "household links" on links for all using (is_member()) with check (is_member());
 alter table bids enable row level security;
 alter table bid_lines enable row level security;
 alter table docs enable row level security;
@@ -101,6 +112,6 @@ create policy "household bid lines" on bid_lines for all using (is_member()) wit
 create policy "household docs" on docs for all using (is_member()) with check (is_member());
 
 -- Live updates between your phones.
-alter publication supabase_realtime add table tasks, dates, ledger, inbox, bids, bid_lines, docs;
+alter publication supabase_realtime add table tasks, dates, ledger, inbox, bids, bid_lines, docs, links;
 
 -- Your own starter content is in seed.sql, which stays off GitHub. Run it after this file.

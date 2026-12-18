@@ -103,11 +103,30 @@
     </div>
     <div id="v-reno" class="view" hidden>
       <div class="seg" id="rseg">
-        <button type="button" data-r="bids" aria-pressed="true">Bids</button>
+        <button type="button" data-r="purchase" aria-pressed="true">Purchase</button>
+        <button type="button" data-r="bids" aria-pressed="false">Bids</button>
         <button type="button" data-r="compare" aria-pressed="false">Compare</button>
         <button type="button" data-r="package" aria-pressed="false">Package</button>
       </div>
-      <div id="r-bids">
+      <div id="r-purchase">
+        <section class="card">
+          <article id="pnotes" class="doc"></article>
+          <div id="pform" hidden><textarea id="ptext" rows="14" aria-label="Purchase notes"></textarea>
+            <p class="hint">Start a line with "## " for a heading or "- " for a bullet.</p>
+            <div class="row"><button type="button" id="psave">Save notes</button><button type="button" class="sec" id="pcancel">Cancel</button></div></div>
+          <div class="row" id="prow"><button type="button" class="sec" id="pedit">Edit notes</button></div>
+        </section>
+        <h2>Documents</h2>
+        <p class="hint">Tap a document to open it in Google Drive.</p>
+        <div id="links"></div>
+        <form id="lkf" class="card lkf">
+          <input id="lkt" placeholder="Name, e.g. Inspection report" aria-label="Document name" required>
+          <input id="lku" type="url" placeholder="Drive link (https://…)" aria-label="Drive link" required>
+          <select id="lkg" aria-label="Section"></select>
+          <button>Add document</button>
+        </form>
+      </div>
+      <div id="r-bids" hidden>
         <p class="hint">One card per contractor. Fill in their totals and answers as bids come in, and open Line items to log the inclusions checklist.</p>
         <form id="bf" class="row card">
           <input id="bc" placeholder="Contractor name" aria-label="Contractor name" required>

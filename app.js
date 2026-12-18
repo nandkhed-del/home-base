@@ -24,7 +24,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { bids:[], lines:[], docs:[], rview:"bids", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
+const S = { links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -33,7 +33,7 @@ function fail(e){ console.error(e); status("Something didn't save. Check your co
 async function run(q){ const { data, error } = await q; if (error) { fail(error); return null; } return data ?? true; }
 function toast(msg, fn){ $("tm").textContent = msg; undoFn = fn; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
 $("undo").addEventListener("click", () => { if (undoFn) undoFn(); undoFn = null; $("toast").hidden = true; });
-function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid"); }
+function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform"); }
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !editing()) renderAll(); }, 0));
 
 // ---------- sign in ----------
@@ -74,10 +74,11 @@ async function loadAll(){
   const res = await Promise.all([
     sb.from("tasks").select("*"), sb.from("dates").select("*"),
     sb.from("ledger").select("*").order("date",{ascending:false}), sb.from("inbox").select("*").order("created_at",{ascending:false}),
-    sb.from("bids").select("*").order("created_at"), sb.from("bid_lines").select("*"), sb.from("docs").select("*")
+    sb.from("bids").select("*").order("created_at"), sb.from("bid_lines").select("*"), sb.from("docs").select("*"),
+    sb.from("links").select("*")
   ]);
   const bad = res.find(r => r.error); if (bad) { fail(bad.error); return; }
-  [S.tasks, S.dates, S.ledger, S.inbox, S.bids, S.lines, S.docs] = res.map(r => r.data);
+  [S.tasks, S.dates, S.ledger, S.inbox, S.bids, S.lines, S.docs, S.links] = res.map(r => r.data);
   status(""); renderAll();
 }
 
@@ -93,7 +94,7 @@ $("tabs").addEventListener("click", e => {
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno(); renderPurchase();
 }
 
 // ---------- big dates ----------
@@ -353,7 +354,7 @@ const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === ite
 $("rseg").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; S.rview = b.dataset.r;
   for (const x of $("rseg").children) x.setAttribute("aria-pressed", x === b);
-  for (const v of ["bids","compare","package"]) $("r-"+v).hidden = v !== S.rview;
+  for (const v of ["purchase","bids","compare","package"]) $("r-"+v).hidden = v !== S.rview;
 });
 
 function bidCard(b){
@@ -368,6 +369,7 @@ function bidCard(b){
 ${b.contact ? `<span class="hint">${esc(b.contact)}</span>` : ""}
 <div class="g3">${inp("phase1","Phase 1 $","number")}${inp("phase2","Phase 2 $","number")}${inp("together","Both together $","number")}</div>
 <div class="g3">${inp("start_date","Could start")}${inp("duration","Duration")}${inp("move_out","Move-out time")}</div>
+<div class="g3">${inp("folder","Drive folder link","url")}<div style="align-self:end">${String(b.folder||"").startsWith("https://") ? `<a class="folderlink" href="${esc(b.folder)}" target="_blank" rel="noopener">Open their folder</a>` : ""}</div></div>
 <label>Answers and notes (lift height, references, design review, warranty, layout ideas)<textarea data-bf="notes" rows="4">${esc(b.notes||"")}</textarea></label>
 <div class="row"><button type="button" class="sec b-lines" aria-expanded="${open}">${open?"Hide":"Line items"} (${filled} of ${ITEMS.length} filled${lineTotal?`, ${esc(usd0(lineTotal))}`:""})</button><button type="button" class="sec b-del" style="color:var(--acc)">Remove</button></div>
 ${open ? `<div class="lines"><div class="ph">Phase 1: shell</div>${ITEMS.filter(x=>x[1]===1).map(lineRow).join("")}<div class="ph">Phase 2: finish</div>${ITEMS.filter(x=>x[1]===2).map(lineRow).join("")}<div class="ph">Both phases</div>${ITEMS.filter(x=>x[1]===0).map(lineRow).join("")}</div>` : ""}
@@ -451,6 +453,52 @@ $("bids").addEventListener("change", async e => {
     if (i >= 0) S.lines[i] = row; else S.lines.push(row);
     await run(sb.from("bid_lines").upsert(row, { onConflict: "bid_id,item" }));
   }
+});
+
+
+// ---------- house purchase ----------
+const LGROUPS = ["Start here","Purchase and offer","Budget and financing","Design and bids","Drawings and permits","Construction","Photos and finishes"];
+$("lkg").innerHTML = opts(LGROUPS, "Purchase and offer");
+const kindOf = u => /\/folders\//.test(u) ? ["folder","Folder"] : /spreadsheets/.test(u) ? ["sheet","Sheet"] : /document/.test(u) ? ["doc","Doc"] : /presentation/.test(u) ? ["doc","Slides"] : ["", "File"];
+function renderPurchase(){
+  const doc = S.docs.find(d => d.id === "purchase");
+  if (!S.editingNotes) {
+    $("pnotes").innerHTML = doc ? `<h2>${esc(doc.title)}</h2>` + md(doc.body) : `<h2>Purchase notes</h2><p class="empty">No notes yet. Tap Edit notes to add the price limit, agent, dates and decisions.</p>`;
+  }
+  const groups = [...new Set([...LGROUPS, ...S.links.map(l => l.grp)])];
+  $("links").innerHTML = S.links.length ? groups.map(g => {
+    const ls = S.links.filter(l => (l.grp || "Purchase and offer") === g).sort((a,b) => (a.sort ?? 99) - (b.sort ?? 99) || String(a.title).localeCompare(String(b.title)));
+    if (!ls.length) return "";
+    return `<section class="lgrp"><h4>${esc(g)}</h4><ul>${ls.map(l => { const [k, kl] = kindOf(String(l.url));
+      const ok = String(l.url).startsWith("https://");
+      return `<li class="lk" data-id="${esc(l.id)}">${ok ? `<a href="${esc(l.url)}" target="_blank" rel="noopener"><span class="kind ${k}">${kl}</span><span>${esc(l.title)}</span></a>` : `<span>${esc(l.title)}</span>`}<button type="button" class="x" aria-label="Remove ${esc(l.title)}">×</button></li>`; }).join("")}</ul></section>`;
+  }).join("") : `<p class="empty">No documents linked yet.</p>`;
+}
+$("pedit").addEventListener("click", () => {
+  const doc = S.docs.find(d => d.id === "purchase");
+  S.editingNotes = true; $("ptext").value = doc ? doc.body : ""; $("pform").hidden = false; $("prow").hidden = true; $("pnotes").hidden = true; $("ptext").focus();
+});
+function closeNotes(){ S.editingNotes = false; $("pform").hidden = true; $("prow").hidden = false; $("pnotes").hidden = false; document.activeElement?.blur(); renderAll(); }
+$("pcancel").addEventListener("click", closeNotes);
+$("psave").addEventListener("click", async () => {
+  const body = $("ptext").value, title = S.docs.find(d => d.id === "purchase")?.title || "Purchase notes";
+  const i = S.docs.findIndex(d => d.id === "purchase"); const row = { id:"purchase", title, body };
+  if (i >= 0) S.docs[i] = row; else S.docs.push(row);
+  closeNotes();
+  await run(sb.from("docs").upsert(row));
+});
+$("lkf").addEventListener("submit", async e => {
+  e.preventDefault(); const title = $("lkt").value.trim(), url = $("lku").value.trim();
+  if (!title || !url.startsWith("https://")) { status("Links need to start with https://"); return; }
+  $("lkt").value = ""; $("lku").value = ""; status("");
+  await run(sb.from("links").insert({ title, url, grp: $("lkg").value })); loadAll();
+});
+$("links").addEventListener("click", async e => {
+  const x = e.target.closest(".x"); if (!x) return;
+  const id = x.closest(".lk").dataset.id, l = S.links.find(r => r.id === id);
+  S.links = S.links.filter(r => r.id !== id); renderPurchase();
+  await run(sb.from("links").delete().eq("id", id));
+  if (l) toast("Removed " + l.title, () => run(sb.from("links").insert(l)).then(loadAll));
 });
 
 // ---------- offline shell ----------

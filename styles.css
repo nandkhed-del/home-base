@@ -90,7 +90,7 @@ summary{font-weight:700;font-size:18px;cursor:pointer;min-height:44px;display:fl
 #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 24px)}
 #toast button{min-height:40px;background:var(--band);color:#1c1a2e}
 .seg{display:flex;gap:6px;margin-bottom:14px}
-.seg button{flex:1;min-height:42px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.seg button{flex:1;min-height:42px;padding:0 4px;font-size:15px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .bid{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;border-inline-start:5px solid #8a5a2b;display:grid;gap:10px}
 .bid.sel{border-color:#178a7a}.bid.dec{opacity:.6}
@@ -121,3 +121,15 @@ summary{font-weight:700;font-size:18px;cursor:pointer;min-height:44px;display:fl
 .doc table{border-collapse:collapse;font-size:14px;width:100%;margin:8px 0}
 .doc th,.doc td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:start;vertical-align:top}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0}.stack td::before{content:attr(data-l) ": ";font-weight:700}}
+.lgrp{margin-bottom:16px}
+.lgrp h4{margin:0 0 6px;font-size:14px;color:var(--mut);font-weight:700}
+.lk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card);border-radius:12px;padding:6px 6px 6px 14px}
+.lk a{color:var(--ink);font-weight:600;text-decoration:none;display:flex;gap:10px;align-items:center;min-height:40px}
+.lk a:hover{text-decoration:underline}
+.kind{flex:none;font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--band);color:#1c1a2e}
+.kind.folder{background:#d3e4f7}.kind.sheet{background:#cdebe6}.kind.doc{background:#e0dbf6}
+.lk .x{min-height:36px;width:36px;padding:0;background:transparent;color:var(--mut);font-size:18px}
+.lkf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto auto;gap:8px;margin-top:10px}
+@media(max-width:760px){.lkf{grid-template-columns:minmax(0,1fr)}}
+#pnotes h2{border:0;margin:0 0 6px}
+.folderlink{font-weight:700;color:#2a78cc}
