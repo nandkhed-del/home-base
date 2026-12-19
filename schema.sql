@@ -115,6 +115,11 @@ create policy "household docs" on docs for all using (is_member()) with check (i
 -- Older installs: add the source column if it is missing.
 alter table tasks add column if not exists src text;
 
+-- Let signed-in household members reach the tables through the app (the rules above still apply).
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on function is_member() to authenticated;
+
 -- Live updates between your phones.
 alter publication supabase_realtime add table tasks, dates, ledger, inbox, bids, bid_lines, docs, links;
 
