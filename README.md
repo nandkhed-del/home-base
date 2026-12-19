@@ -31,10 +31,11 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
 - **Reno:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
 - **Money:** log payments and anything taken off what you owe.
-- **Boxes:** one card per storage box with its number, room, where it's kept, what's inside (one item per line) and photos. Search "baby monitor" to find the box it's in. Print QR labels from the bottom of the tab (6 per page, fits Avery 5164/8164 label sheets; print at 100%), stick one on each box, and scan it with your phone camera to open that box. Tick "Unpacked" once a box is emptied.
+- **Boxes** (in the house tab, next to Purchase and Bids): one card per storage box with its number, room, where it's kept, what's inside (one item per line) and photos. Search "baby monitor" to find the box it's in. Print QR labels from the bottom of Boxes (6 per page, fits Avery 5164/8164 label sheets; print at 100%), stick one on each box, and scan it with your phone camera to open that box. Tick "Unpacked" once a box is emptied.
 - **Big dates:** tap "+ Big date" in the yellow header.
+- **Tab name:** the house tab is called "New house" until you tap "Rename this tab" at the bottom of it. The name is saved in your database, not on GitHub.
 
-## Adding the Boxes tab to an existing install
+## Adding Boxes to an existing install
 In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Storage boxes` near the end of `schema.sql`, and click **Run**. Only run that block, not the whole file again.
 
 ## Adding someone else
