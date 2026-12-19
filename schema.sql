@@ -125,4 +125,20 @@ grant execute on function is_member() to authenticated;
 -- Live updates between your phones.
 alter publication supabase_realtime add table tasks, dates, ledger, inbox, bids, bid_lines, docs, links;
 
+-- Storage boxes: what's in each numbered box and where it's kept. Photos go in the private inbox bucket under boxes/.
+create table if not exists boxes (
+  id uuid primary key default gen_random_uuid(),
+  num int not null unique,                  -- the number on the box and its QR label
+  room text default '',                     -- which room it belongs to
+  spot text default '',                     -- where it's stored right now, e.g. garage shelf 2
+  contents text default '',                 -- one item per line
+  photos jsonb not null default '[]'::jsonb,
+  unpacked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table boxes enable row level security;
+create policy "household boxes" on boxes for all using (is_member()) with check (is_member());
+grant select, insert, update, delete on boxes to authenticated;
+alter publication supabase_realtime add table boxes;
+
 -- Your own starter content is in seed.sql, which stays off GitHub. Run it after this file.

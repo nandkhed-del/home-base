@@ -24,7 +24,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -92,22 +92,26 @@ async function loadAll(){
   ]);
   const bad = res.find(r => r.error); if (bad) { fail(bad.error); return; }
   [S.tasks, S.dates, S.ledger, S.inbox, S.bids, S.lines, S.docs, S.links] = res.map(r => r.data);
-  status(""); renderAll();
+  // Boxes load on their own, so the rest of the app keeps working before the boxes table is set up.
+  const bx = await sb.from("boxes").select("*").order("num");
+  S.boxesMissing = !!bx.error; S.boxes = bx.data || [];
+  if (bx.error) console.warn(bx.error);
+  status(""); renderAll(); takeJump();
 }
 
 // ---------- tabs ----------
-$("tabs").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  S.view = b.dataset.v;
-  for (const x of $("tabs").children) x.setAttribute("aria-pressed", x === b);
-  for (const v of ["board","inbox","lists","money","reno"]) $("v-"+v).hidden = v !== S.view;
+function showView(v){
+  S.view = v;
+  for (const x of $("tabs").children) x.setAttribute("aria-pressed", x.dataset.v === v);
+  for (const k of ["board","inbox","lists","money","reno","boxes"]) $("v-"+k).hidden = k !== v;
   scrollTo(0,0);
-});
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showView(b.dataset.v); });
 
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno(); renderPurchase();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno(); renderPurchase(); renderBoxes();
 }
 
 // ---------- big dates ----------
@@ -622,6 +626,184 @@ $("links").addEventListener("click", async e => {
   S.links = S.links.filter(r => r.id !== id); renderPurchase();
   await run(sb.from("links").delete().eq("id", id));
   if (l) toast("Removed " + l.title, () => run(sb.from("links").insert(l)).then(loadAll));
+});
+
+// ---------- storage boxes ----------
+// Each box has a number, which is also on its QR label. Scanning a label opens <app>#box=12.
+// Photos go in the private inbox bucket under boxes/, so the same members-only rules apply.
+const boxUrl = n => location.origin + location.pathname + "#box=" + n;
+const items = b => String(b.contents || "").split("\n").map(x => x.trim()).filter(Boolean);
+const bphotos = b => Array.isArray(b.photos) ? b.photos : [];
+const words = q => String(q).toLowerCase().replace(/^#|\bbox\b\s*/g, " ").split(/\s+/).filter(Boolean);
+function hit(b, ws){
+  const hay = [b.room, b.spot, b.contents].join("\n").toLowerCase();
+  return ws.every(w => hay.includes(w) || (/^\d+$/.test(w) && String(b.num) === w));
+}
+// Highlight search words. Split the raw text first, then escape each piece, so marks never land inside an escape.
+function mark(text, ws){
+  const ok = ws.filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!ok.length) return esc(text);
+  return String(text ?? "").split(new RegExp(`(${ok.join("|")})`, "gi")).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join("");
+}
+
+// Remember a scanned box number across the sign-in redirect, which drops the #box= part.
+function readJump(){
+  const m = /box=(\d+)/.exec(location.hash);
+  if (m) { sessionStorage.setItem("hb-box", m[1]); history.replaceState(null, "", location.pathname + location.search); }
+}
+readJump();
+addEventListener("hashchange", () => { readJump(); if (started) takeJump(); });
+function takeJump(){
+  const n = Number(sessionStorage.getItem("hb-box")); if (!n) return;
+  sessionStorage.removeItem("hb-box");
+  showView("boxes");
+  S.bxq = ""; $("bxq").value = ""; S.bxroom = "All";
+  const b = S.boxes.find(x => x.num === n);
+  S.jump = b ? null : n; S.openBox = b ? b.id : null;
+  document.activeElement?.blur(); renderBoxes();
+  if (b) { if (b.unpacked) $("bxdone").open = true; document.querySelector(`.box[data-id="${CSS.escape(b.id)}"]`)?.scrollIntoView({ block:"start" }); }
+}
+
+function boxCard(b, ws){
+  const open = S.openBox === b.id, it = items(b), ph = bphotos(b);
+  const matched = ws.length ? it.filter(x => ws.some(w => x.toLowerCase().includes(w))) : [];
+  const shown = matched.length ? matched : it;
+  const where = [b.room, b.spot].filter(Boolean);
+  return `<article class="box${b.unpacked ? " unp" : ""}" data-id="${esc(b.id)}">
+<button type="button" class="bxhd" aria-expanded="${open}"><span class="bxn">${esc(b.num)}</span><span class="bxw">${where.length ? where.map((x, i) => i ? `<span>${mark(x, ws)}</span>` : `<b>${mark(x, ws)}</b>`).join("") : `<span class="mut">No room yet</span>`}</span><span class="bxct">${it.length} item${it.length === 1 ? "" : "s"}</span></button>
+${!open ? (shown.length ? `<p class="bxc">${shown.slice(0, 12).map(x => mark(x, ws)).join(", ")}${shown.length > 12 ? `, and ${shown.length - 12} more` : ""}</p>` : it.length ? "" : `<p class="bxc mut">Nothing listed yet. Tap to add what's inside.</p>`) : ""}
+${ph.length ? `<div class="bxph">${ph.map((p, i) => `<span class="ph"><a data-path="${esc(p.path)}" target="_blank" rel="noopener"><img alt="Photo ${i + 1} of box ${esc(b.num)}" data-path="${esc(p.path)}"></a>${open ? `<button type="button" class="bx-px" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button>` : ""}</span>`).join("")}</div>` : ""}
+${open ? `<div class="edit">
+<div class="g"><label>Room<input data-bx="room" list="bxroomlist" value="${esc(b.room || "")}" placeholder="e.g. Kitchen"></label>
+<label>Where it's kept<input data-bx="spot" value="${esc(b.spot || "")}" placeholder="e.g. Garage, shelf 2"></label></div>
+<label>What's inside (one item per line)<textarea data-bx="contents" rows="${Math.max(5, Math.min(14, it.length + 2))}" placeholder="Baby monitor&#10;Winter coats&#10;Passports folder">${esc(b.contents || "")}</textarea></label>
+<div class="row"><label class="file">📷 Add photo<input type="file" class="bx-f" accept="image/*" multiple></label>
+<label class="chk"><input type="checkbox" data-bx="unpacked"${b.unpacked ? " checked" : ""}> Unpacked</label>
+<button type="button" class="sec bx-print">Print this label</button></div>
+<div class="acts"><button type="button" class="bx-del">Delete box</button><button type="button" class="bx-cls">Done</button></div></div>` : ""}
+</article>`;
+}
+
+function renderBoxes(){
+  if (S.boxesMissing) {
+    $("boxes").innerHTML = `<p class="empty">Boxes needs a one-time setup in Supabase before it can save anything. Run the boxes part of schema.sql in the SQL Editor, then reopen the app.</p>`;
+    $("bxrooms").innerHTML = ""; $("bxsum").textContent = ""; $("bxjump").innerHTML = ""; $("boxes2").innerHTML = ""; $("bxdn").textContent = "0";
+    return;
+  }
+  const rooms = [...new Set(S.boxes.map(b => (b.room || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (S.bxroom !== "All" && !rooms.includes(S.bxroom)) S.bxroom = "All";
+  $("bxrooms").innerHTML = rooms.length > 1 ? ["All", ...rooms].map(r => `<button type="button" data-room="${esc(r)}" aria-pressed="${r === S.bxroom}">${r === "All" ? "All rooms" : esc(r)}</button>`).join("") : "";
+  if (!$("bxroomlist")) document.body.insertAdjacentHTML("beforeend", `<datalist id="bxroomlist"></datalist>`);
+  $("bxroomlist").innerHTML = rooms.map(r => `<option value="${esc(r)}">`).join("");
+
+  const ws = words(S.bxq);
+  // A bare number, "box 12" or "#12" finds that box; anything else searches rooms, places and contents.
+  const only = /^\s*(box\s*|#)?(\d+)\s*$/i.exec(S.bxq);
+  const vis = S.boxes.filter(b => (S.bxroom === "All" || (b.room || "").trim() === S.bxroom)
+    && (!ws.length || (only ? b.num === Number(only[2]) : hit(b, ws)) || b.id === S.openBox));
+  const packed = vis.filter(b => !b.unpacked), done = vis.filter(b => b.unpacked);
+  const total = S.boxes.filter(b => !b.unpacked).length;
+  $("bxsum").textContent = ws.length
+    ? (vis.length ? `${vis.length} box${vis.length === 1 ? "" : "es"} match "${S.bxq.trim()}"` : `No box has "${S.bxq.trim()}" in it yet.`)
+    : S.boxes.length ? `${total} packed box${total === 1 ? "" : "es"}${S.bxroom !== "All" ? " in " + S.bxroom : ""}. Tap a box to see or change what's inside.` : "";
+  $("bxjump").innerHTML = S.jump ? `<div class="card bxnew"><b>Box ${esc(S.jump)} isn't set up yet.</b><div class="row"><button type="button" id="bxmk">Set up box ${esc(S.jump)}</button><button type="button" class="sec" id="bxno">Not now</button></div></div>` : "";
+  $("boxes").innerHTML = packed.length ? packed.map(b => boxCard(b, ws)).join("")
+    : !S.boxes.length ? `<p class="empty">No boxes yet. Tap "+ New box", or print labels below and scan one to start.</p>` : ws.length ? "" : `<p class="empty">Everything here is unpacked.</p>`;
+  $("boxes2").innerHTML = done.map(b => boxCard(b, ws)).join("");
+  $("bxdn").textContent = done.length; $("bxdone").hidden = !done.length;
+  if (ws.length && done.length) $("bxdone").open = true;
+  for (const el of $("v-boxes").querySelectorAll("[data-path]")) signed(el.dataset.path).then(u => { if (u.startsWith("https://")) el[el.tagName === "IMG" ? "src" : "href"] = u; });
+}
+
+async function newBox(num){
+  num = num || Math.max(0, ...S.boxes.map(b => b.num)) + 1;
+  const made = await run(sb.from("boxes").insert({ num }).select().single());
+  if (!made) return;
+  S.boxes.push(made); S.jump = null; S.openBox = made.id; S.bxq = ""; $("bxq").value = "";
+  renderBoxes();
+  document.querySelector(`.box[data-id="${CSS.escape(made.id)}"] [data-bx=room]`)?.focus();
+}
+$("bxadd").addEventListener("click", () => newBox());
+$("bxjump").addEventListener("click", e => {
+  if (e.target.closest("#bxmk")) newBox(S.jump);
+  else if (e.target.closest("#bxno")) { S.jump = null; renderBoxes(); }
+});
+$("bxq").addEventListener("input", () => { S.bxq = $("bxq").value; renderBoxes(); });
+$("bxrooms").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.bxroom = b.dataset.room; renderBoxes(); } });
+
+async function saveBox(id, patch){
+  const b = S.boxes.find(x => x.id === id); if (!b) return;
+  Object.assign(b, patch);
+  await run(sb.from("boxes").update(patch).eq("id", id));
+}
+for (const root of [$("boxes"), $("boxes2")]) {
+  root.addEventListener("click", async e => {
+    const card = e.target.closest(".box"); if (!card) return; const id = card.dataset.id;
+    const b = S.boxes.find(x => x.id === id); if (!b) return;
+    if (e.target.closest(".bxhd")) { S.openBox = S.openBox === id ? null : id; document.activeElement?.blur(); renderAll(); }
+    else if (e.target.closest(".bx-cls")) { S.openBox = null; document.activeElement?.blur(); renderAll(); }
+    else if (e.target.closest(".bx-print")) printLabels([b.num]);
+    else if (e.target.closest(".bx-px")) {
+      const i = Number(e.target.closest(".bx-px").dataset.i), p = bphotos(b)[i]; if (!p) return;
+      if (!confirm("Remove this photo?")) return;
+      document.activeElement?.blur();
+      await saveBox(id, { photos: bphotos(b).filter((_, k) => k !== i) }); renderAll();
+      await sb.storage.from("inbox").remove([p.path]);
+    } else if (e.target.closest(".bx-del")) {
+      if (!confirm(`Delete box ${b.num} and its list?`)) return;
+      S.openBox = null; document.activeElement?.blur();
+      S.boxes = S.boxes.filter(x => x.id !== id); renderAll();
+      await run(sb.from("boxes").delete().eq("id", id));
+      toast("Deleted box " + b.num, () => run(sb.from("boxes").insert(b)).then(loadAll));
+    }
+  });
+  root.addEventListener("change", async e => {
+    const card = e.target.closest(".box"); if (!card) return; const id = card.dataset.id;
+    const el = e.target;
+    if (el.classList.contains("bx-f")) {
+      const files = [...el.files]; if (!files.length) return;
+      status("Uploading…"); const added = [];
+      for (const f of files) {
+        const ext = (f.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
+        const path = "boxes/" + crypto.randomUUID() + "." + ext;
+        const { error } = await sb.storage.from("inbox").upload(path, f, { contentType: f.type || "image/jpeg" });
+        if (error) { fail(error); continue; }
+        added.push({ path, at: new Date().toISOString() });
+      }
+      status("");
+      const b = S.boxes.find(x => x.id === id);
+      if (b && added.length) { document.activeElement?.blur(); await saveBox(id, { photos: [...bphotos(b), ...added] }); renderAll(); }
+    } else if (el.dataset.bx === "unpacked") {
+      document.activeElement?.blur(); await saveBox(id, { unpacked: el.checked });
+      if (el.checked) { S.openBox = null; toast("Box marked unpacked"); }
+      renderAll();
+    } else if (el.dataset.bx) {
+      await saveBox(id, { [el.dataset.bx]: el.value.trim() ? el.value : "" });
+    }
+  });
+}
+
+// ---------- QR labels ----------
+function printLabels(nums){
+  if (typeof qrcode !== "function") { status("The label maker didn't load. Check your connection and try again."); return; }
+  const lab = n => {
+    const b = S.boxes.find(x => x.num === n);
+    const q = qrcode(0, "M"); q.addData(boxUrl(n)); q.make();
+    return `<div class="lab"><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>
+<div class="lt"><small>Box</small><b>${esc(n)}</b><span class="lr">${b && b.room ? esc(b.room) : "Room:"}</span><span class="lh">Scan to see what's inside</span></div></div>`;
+  };
+  const pages = [];
+  for (let i = 0; i < nums.length; i += 6) pages.push(`<div class="sheet">${nums.slice(i, i + 6).map(lab).join("")}</div>`);
+  $("labels").innerHTML = pages.join("");
+  document.body.classList.add("printing"); $("labels").hidden = false;
+  const done = () => { document.body.classList.remove("printing"); $("labels").hidden = true; removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => print(), 50);
+}
+$("lbgo").addEventListener("click", () => {
+  const a = Math.max(1, parseInt($("lbf").value, 10) || 1), z = Math.max(a, parseInt($("lbt").value, 10) || a);
+  if (z - a > 299) { status("Print up to 300 labels at a time."); return; }
+  status(""); printLabels(Array.from({ length: z - a + 1 }, (_, i) => a + i));
 });
 
 // ---------- offline shell ----------
