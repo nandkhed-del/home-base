@@ -20,6 +20,7 @@ create table if not exists tasks (
   checklist text,                   -- null = on the board; otherwise the checklist name
   done boolean not null default false,
   done_at timestamptz,
+  src text,                         -- where it came from, e.g. gmail:<thread id>
   created_at timestamptz not null default now()
 );
 
@@ -110,6 +111,9 @@ alter table docs enable row level security;
 create policy "household bids" on bids for all using (is_member()) with check (is_member());
 create policy "household bid lines" on bid_lines for all using (is_member()) with check (is_member());
 create policy "household docs" on docs for all using (is_member()) with check (is_member());
+
+-- Older installs: add the source column if it is missing.
+alter table tasks add column if not exists src text;
 
 -- Live updates between your phones.
 alter publication supabase_realtime add table tasks, dates, ledger, inbox, bids, bid_lines, docs, links;
