@@ -41,15 +41,23 @@ let pendingEmail = "";
 $("lf").addEventListener("submit", async e => {
   e.preventDefault(); pendingEmail = $("le").value.trim().toLowerCase();
   $("lmsg").textContent = "Sending…";
-  const { error } = await sb.auth.signInWithOtp({ email: pendingEmail, options: { shouldCreateUser: true } });
+  const { error } = await sb.auth.signInWithOtp({ email: pendingEmail, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
   if (error) { $("lmsg").textContent = error.message; return; }
   $("lf").hidden = true; $("cf").hidden = false; $("lc").focus();
-  $("lmsg").textContent = "Check your email for the code.";
+  $("lmsg").textContent = "Check your email. Tap Sign in there, or copy the Sign in link and paste it here.";
 });
 $("cf").addEventListener("submit", async e => {
   e.preventDefault();
-  const { error } = await sb.auth.verifyOtp({ email: pendingEmail, token: $("lc").value.trim(), type: "email" });
-  if (error) { $("lmsg").textContent = "That code didn't work. Try again or send a new one."; return; }
+  const v = $("lc").value.trim(); let res;
+  if (/^https?:/i.test(v)) {
+    // A pasted sign-in link: read its one-time token so the home-screen app can sign in too.
+    let u; try { u = new URL(v); } catch { $("lmsg").textContent = "That link didn't look right."; return; }
+    const th = u.searchParams.get("token_hash") || u.searchParams.get("token");
+    const ty = u.searchParams.get("type") || "magiclink";
+    res = await sb.auth.verifyOtp({ token_hash: th, type: ty === "signup" ? "signup" : ty === "email" ? "email" : "magiclink" });
+  } else res = await sb.auth.verifyOtp({ email: pendingEmail, token: v, type: "email" });
+  const { error } = res;
+  if (error) { $("lmsg").textContent = "That didn't work. Links expire in an hour and work once, so send a new one."; return; }
 });
 $("out").addEventListener("click", () => sb.auth.signOut());
 
