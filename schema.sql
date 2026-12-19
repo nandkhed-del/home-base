@@ -16,7 +16,7 @@ create table if not exists tasks (
   owner text not null default 'Both',
   due date,
   notes text default '',
-  recur text default '',            -- '', weekly, monthly, yearly
+  recur text default '',            -- '', weekly, biweekly, monthly, quarterly, semiannual, yearly
   checklist text,                   -- null = on the board; otherwise the checklist name
   done boolean not null default false,
   done_at timestamptz,

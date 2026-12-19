@@ -2,7 +2,7 @@
 {
 const AREAS = [["Baby","#d9457a"],["Move","#2a78cc"],["Eshaan","#d9730d"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"],["Renovation","#8a5a2b"]];
 const WHO = ["Both","Nandini","Aditya"];
-const RECUR = {"":"One-time",weekly:"Weekly",monthly:"Monthly",yearly:"Yearly"};
+const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"Monthly",quarterly:"Every 3 months",semiannual:"Every 6 months",yearly:"Yearly"};
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -134,6 +134,7 @@ $("df").addEventListener("submit", async e => {
 // ---------- board ----------
 $("a").innerHTML = opts(AREAS.map(x => x[0]), "Home & help");
 $("o").innerHTML = opts(WHO, "Both");
+$("r").innerHTML = ropts("");
 function chips(){
   $("who").innerHTML = ["All",...WHO].map(v => `<button type="button" data-w="${esc(v)}" aria-pressed="${v===S.who}">${v==="All"?"Everyone":v==="Both"?"Shared":esc(v)}</button>`).join("");
   $("areas").innerHTML = ["All",...AREAS.map(x => x[0])].map(v => `<button type="button" data-ar="${esc(v)}" aria-pressed="${v===S.area}" style="--c:${v==="All"?"#1c1a2e":col(v)}">${v==="All"?"All areas":esc(v)}</button>`).join("");
@@ -175,9 +176,14 @@ function renderBoard(){
 
 function nextDue(t){
   const d = parse(t.due || today());
+  const months = { monthly:1, quarterly:3, semiannual:6, yearly:12 }[t.recur];
   if (t.recur === "weekly") d.setDate(d.getDate()+7);
-  else if (t.recur === "monthly") d.setMonth(d.getMonth()+1);
-  else if (t.recur === "yearly") d.setFullYear(d.getFullYear()+1);
+  else if (t.recur === "biweekly") d.setDate(d.getDate()+14);
+  else if (months) {
+    // Keep the same day of the month, or the last day if the month is shorter (Jan 31 -> Feb 28).
+    const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+months);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth()+1, 0).getDate()));
+  }
   return iso(d);
 }
 async function update(id, patch){
