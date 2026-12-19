@@ -114,6 +114,8 @@ create policy "household docs" on docs for all using (is_member()) with check (i
 
 -- Older installs: add the source column if it is missing.
 alter table tasks add column if not exists src text;
+-- Links and files on to-dos. Files are stored in the private inbox bucket under tasks/.
+alter table tasks add column if not exists attachments jsonb not null default '[]'::jsonb;
 
 -- Let signed-in household members reach the tables through the app (the rules above still apply).
 grant usage on schema public to authenticated;

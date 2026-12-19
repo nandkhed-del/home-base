@@ -24,14 +24,14 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
 function status(msg){ $("status").textContent = msg || ""; }
 function fail(e){ console.error(e); status("Something didn't save. Check your connection and try again."); }
 async function run(q){ const { data, error } = await q; if (error) { fail(error); return null; } return data ?? true; }
-function toast(msg, fn){ $("tm").textContent = msg; undoFn = fn; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
+function toast(msg, fn, label){ $("tm").textContent = msg; undoFn = fn; $("undo").textContent = label || "Undo"; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
 $("undo").addEventListener("click", () => { if (undoFn) undoFn(); undoFn = null; $("toast").hidden = true; });
 function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform"); }
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !editing()) renderAll(); }, 0));
@@ -149,6 +149,7 @@ function row(t){
 <div><button type="button" class="ttl" aria-expanded="${open}">${esc(t.title)}</button>
 <div class="meta"><span class="ar">${esc(t.area)}</span><span>${t.owner==="Both"?"Both of you":esc(t.owner)}</span>${t.due?`<span class="${late?"late":""}">${late?"Overdue, ":""}${esc(fmt(t.due))}</span>`:""}${t.recur?`<span>Repeats ${esc(RECUR[t.recur]||"").toLowerCase()}</span>`:""}</div>
 ${t.notes && !open ? `<p class="nt">${esc(t.notes)}</p>` : ""}
+${!open ? attList(t, false) : ""}
 ${open ? `<div class="edit">
 <label>To-do<input data-f="title" value="${esc(t.title)}"></label>
 <div class="g"><label>Area<select data-f="area">${opts(AREAS.map(x=>x[0]),t.area)}</select></label>
@@ -156,6 +157,8 @@ ${open ? `<div class="edit">
 <label>Due<input type="date" data-f="due" value="${esc(t.due||"")}"></label>
 <label>Repeats<select data-f="recur">${ropts(t.recur)}</select></label></div>
 <label>Notes<textarea data-f="notes" rows="3">${esc(t.notes||"")}</textarea></label>
+<div class="attbox"><span class="lbl">Links and files</span>${attList(t, true)}
+<div class="attadd"><input class="att-u" type="url" inputmode="url" placeholder="Paste a link" aria-label="Link"><input class="att-n" placeholder="Name (optional)" aria-label="Link name"><button type="button" class="sec att-add">Add link</button><label class="file">Attach file<input type="file" class="att-f" multiple></label></div></div>
 <div class="acts"><button type="button" class="del">Delete</button><button type="button" class="cls">Close</button></div></div>` : ""}
 </div></li>`;
 }
@@ -167,6 +170,7 @@ function renderBoard(){
   b.forEach((l,i) => { $("c"+i).innerHTML = l.length ? l.map(row).join("") : `<li class="empty">Nothing here.</li>`; $("n"+i).textContent = l.length; });
   const dn = vis.filter(t => t.done).sort((x,y) => String(y.done_at||"").localeCompare(String(x.done_at||""))).slice(0,50);
   $("c3").innerHTML = dn.map(row).join(""); $("dn").textContent = vis.filter(t => t.done).length;
+  fillFiles($("v-board"));
 }
 
 function nextDue(t){
@@ -184,12 +188,15 @@ async function update(id, patch){
 async function toggleDone(id, done){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
   await update(id, { done, done_at: done ? new Date().toISOString() : null });
-  if (done && t.recur) {
+  if (!done) return;
+  const attach = () => openAttach(id), label = "Add link or file";
+  if (t.recur) {
     const { id:_i, created_at:_c, done:_d, done_at:_da, ...rest } = t;
-    await run(sb.from("tasks").insert({ ...rest, due: nextDue(t), done:false }));
-    toast("Done. Next one added for " + fmt(nextDue(t)));
+    const keep = "attachments" in t ? { attachments: atts(t).filter(a => a.when !== "done") } : {};
+    await run(sb.from("tasks").insert({ ...rest, ...keep, due: nextDue(t), done:false }));
+    toast("Done. Next one added for " + fmt(nextDue(t)), attach, label);
     loadAll();
-  }
+  } else toast("Done", attach, label);
 }
 async function removeTask(id){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -206,10 +213,17 @@ document.addEventListener("click", e => {
     if (S.open) document.querySelector(`.task[data-id="${CSS.escape(id)}"] [data-f=title]`)?.focus();
   } else if (e.target.closest(".cls")) { S.open = null; document.activeElement?.blur(); renderAll(); }
   else if (e.target.closest(".del")) removeTask(id);
+  else if (e.target.closest(".att-add")) addLink(id, li);
+  else if (e.target.closest(".att-x")) removeAtt(id, Number(e.target.closest(".att-x").dataset.i));
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !e.target.closest(".task .att-u, .task .att-n")) return;
+  e.preventDefault(); const li = e.target.closest(".task"); addLink(li.dataset.id, li);
 });
 document.addEventListener("change", e => {
   const li = e.target.closest(".task"); if (!li) return; const id = li.dataset.id;
   if (e.target.classList.contains("ck")) toggleDone(id, e.target.checked);
+  else if (e.target.classList.contains("att-f")) addFiles(id, e.target);
   else if (e.target.dataset.f) {
     const f = e.target.dataset.f; let v = e.target.value;
     if (f === "title" && !v.trim()) return;
@@ -220,7 +234,13 @@ document.addEventListener("change", e => {
 $("add").addEventListener("submit", async e => {
   e.preventDefault(); const title = $("t").value.trim(); if (!title) return;
   const row = { title, area:$("a").value, owner:$("o").value, due:$("d").value || null, recur:$("r").value };
+  const staged = S.stage; S.stage = []; renderStage(); $("aap").hidden = true; $("aa").setAttribute("aria-expanded", "false");
   $("t").value = ""; $("d").value = ""; $("r").value = ""; $("t").focus();
+  if (staged.length) {
+    status("Uploading…"); const list = [];
+    for (const x of staged) { const a = x.kind === "file" ? await uploadFile(x.file) : x; if (a) list.push(a); }
+    row.attachments = list; status("");
+  }
   await run(sb.from("tasks").insert(row)); loadAll();
 });
 
@@ -243,9 +263,10 @@ $("inf").addEventListener("submit", async e => {
 });
 const urlCache = {};
 async function signed(path){
-  if (urlCache[path]) return urlCache[path];
+  const c = urlCache[path]; if (c && c.exp > Date.now()) return c.u;
   const { data } = await sb.storage.from("inbox").createSignedUrl(path, 3600);
-  return (urlCache[path] = data?.signedUrl || "");
+  const u = data?.signedUrl || ""; if (u) urlCache[path] = { u, exp: Date.now() + 50 * 60e3 };
+  return u;
 }
 function renderInbox(){
   const n = S.inbox.length;
@@ -269,10 +290,10 @@ ${conv ? `<div class="conv edit">
   }).join("") : `<li class="empty">Inbox is empty.</li>`;
   for (const img of $("inlist").querySelectorAll("img[data-path]")) signed(img.dataset.path).then(u => { if (u.startsWith("https://")) img.src = u; });
 }
-async function clearInbox(i){
+async function clearInbox(i, keepImage){
   S.inbox = S.inbox.filter(x => x.id !== i.id); renderAll();
   await run(sb.from("inbox").delete().eq("id", i.id));
-  if (i.image_path) await sb.storage.from("inbox").remove([i.image_path]);
+  if (i.image_path && !keepImage) await sb.storage.from("inbox").remove([i.image_path]);
 }
 $("inlist").addEventListener("click", async e => {
   const li = e.target.closest(".inb"); if (!li) return;
@@ -282,13 +303,95 @@ $("inlist").addEventListener("click", async e => {
   else if (e.target.closest(".cv-clear")) clearInbox(i);
   else if (e.target.closest(".cv-save")) {
     const title = li.querySelector(".cv-t").value.trim(); if (!title) return;
-    const row = { title, area: li.querySelector(".cv-a").value, owner: li.querySelector(".cv-o").value, due: li.querySelector(".cv-d").value || null, recur: li.querySelector(".cv-r").value, notes: i.body || "" };
+    const row = { title, area: li.querySelector(".cv-a").value, owner: li.querySelector(".cv-o").value, due: li.querySelector(".cv-d").value || null, recur: li.querySelector(".cv-r").value, notes: i.body || "",
+      attachments: i.image_path ? [{ kind:"file", name:"Screenshot", path:i.image_path, at:new Date().toISOString() }] : [] };
     S.converting = null; document.activeElement?.blur();
-    await run(sb.from("tasks").insert(row));
-    await clearInbox(i);
+    if (!await run(sb.from("tasks").insert(row))) return;
+    await clearInbox(i, true);
     toast("Added to the board"); loadAll();
   }
 });
+
+// ---------- links and files on to-dos ----------
+// Files go in the private inbox bucket under tasks/, so the same members-only rules apply.
+const atts = t => Array.isArray(t.attachments) ? t.attachments : [];
+function fixUrl(v){
+  v = String(v || "").trim(); if (!v) return "";
+  if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+  try { const u = new URL(v); return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? u.href : ""; } catch { return ""; }
+}
+function linkName(u){
+  try { const x = new URL(u); const h = x.hostname.replace(/^www\./, "");
+    if (/docs\.google\.com/.test(h)) return /spreadsheets/.test(x.pathname) ? "Google Sheet" : /presentation/.test(x.pathname) ? "Google Slides" : /forms/.test(x.pathname) ? "Google Form" : "Google Doc";
+    if (/drive\.google\.com/.test(h)) return /folders/.test(x.pathname) ? "Drive folder" : "Drive file";
+    return h; } catch { return u; }
+}
+function attList(t, editable){
+  const a = atts(t); if (!a.length) return "";
+  return `<ul class="atts">${a.map((x, i) => {
+    const href = x.kind === "link" && /^https?:\/\//i.test(x.url || "") ? ` href="${esc(x.url)}"` : "";
+    const path = x.kind === "file" && x.path ? ` data-path="${esc(x.path)}"` : "";
+    return `<li><a${href}${path} target="_blank" rel="noopener">${x.kind === "file" ? "📎" : "🔗"} ${esc(x.name || "Link")}${x.when === "done" ? " <small>· when finished</small>" : ""}</a>${editable ? `<button type="button" class="att-x" data-i="${i}" aria-label="Remove ${esc(x.name || "link")}">×</button>` : ""}</li>`;
+  }).join("")}</ul>`;
+}
+function fillFiles(root){
+  for (const a of root.querySelectorAll("a[data-path]")) signed(a.dataset.path).then(u => { if (u.startsWith("https://")) a.href = u; });
+}
+async function uploadFile(file){
+  const ext = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+  const path = "tasks/" + crypto.randomUUID() + "." + ext;
+  const { error } = await sb.storage.from("inbox").upload(path, file, { contentType: file.type || "application/octet-stream" });
+  if (error) { fail(error); return null; }
+  return { kind:"file", name: file.name || "File", path, at: new Date().toISOString() };
+}
+async function addAtts(id, items){
+  const t = S.tasks.find(x => x.id === id); if (!t || !items.length) return;
+  const when = t.done ? "done" : "";
+  document.activeElement?.blur();
+  await update(id, { attachments: [...atts(t), ...items.map(x => when ? { ...x, when } : x)] });
+}
+function addLink(id, li){
+  const url = fixUrl(li.querySelector(".att-u").value);
+  if (!url) { status("That link didn't look right. Paste the whole address."); return; }
+  status("");
+  addAtts(id, [{ kind:"link", url, name: li.querySelector(".att-n").value.trim() || linkName(url), at: new Date().toISOString() }]);
+}
+async function addFiles(id, input){
+  const files = [...input.files]; if (!files.length) return;
+  status("Uploading…"); const list = [];
+  for (const f of files) { const a = await uploadFile(f); if (a) list.push(a); }
+  status(""); await addAtts(id, list);
+}
+async function removeAtt(id, i){
+  const t = S.tasks.find(x => x.id === id); const a = t && atts(t)[i]; if (!a) return;
+  if (!confirm(`Remove ${a.name || "this"} from the to-do?`)) return;
+  const rest = atts(t).filter((_, k) => k !== i);
+  document.activeElement?.blur();
+  await update(id, { attachments: rest });
+  // Delete the file itself only if no other to-do (like a repeat) still uses it.
+  if (a.kind === "file" && !S.tasks.some(x => atts(x).some(y => y.path === a.path))) await sb.storage.from("inbox").remove([a.path]);
+}
+function openAttach(id){
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  S.open = id; if (!t.checklist) $("c3").closest("details").open = true;
+  document.activeElement?.blur(); renderAll();
+  document.querySelector(`.task[data-id="${CSS.escape(id)}"] .attbox`)?.scrollIntoView({ block:"center", behavior:"smooth" });
+}
+// Links and files picked while adding a new to-do.
+function renderStage(){
+  $("aas").innerHTML = S.stage.map((x, i) => `<li><a>${x.kind === "file" ? "📎" : "🔗"} ${esc(x.name)}</a><button type="button" class="att-x" data-i="${i}" aria-label="Remove ${esc(x.name)}">×</button></li>`).join("");
+  $("aa").textContent = S.stage.length ? `📎 ${S.stage.length}` : "📎 Attach";
+}
+$("aa").addEventListener("click", () => { const h = !$("aap").hidden; $("aap").hidden = h; $("aa").setAttribute("aria-expanded", String(!h)); });
+function stageLink(){
+  const url = fixUrl($("aau").value); if (!url) { status("That link didn't look right. Paste the whole address."); return; }
+  status(""); S.stage.push({ kind:"link", url, name: $("aan").value.trim() || linkName(url), at: new Date().toISOString() });
+  $("aau").value = ""; $("aan").value = ""; renderStage();
+}
+$("aal").addEventListener("click", stageLink);
+for (const el of [$("aau"), $("aan")]) el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); stageLink(); } });
+$("aaf").addEventListener("change", () => { for (const f of $("aaf").files) S.stage.push({ kind:"file", file:f, name:f.name || "File" }); $("aaf").value = ""; renderStage(); });
+$("aas").addEventListener("click", e => { const x = e.target.closest(".att-x"); if (x) { S.stage.splice(Number(x.dataset.i), 1); renderStage(); } });
 
 // ---------- checklists ----------
 function renderLists(){
@@ -303,6 +406,7 @@ function renderLists(){
 <form class="row additem"><input placeholder="Add to ${esc(name)}" aria-label="Add to ${esc(name)}"><button>Add</button></form>
 </section>`;
   }).join("") || `<p class="empty">No checklists yet.</p>`;
+  fillFiles($("lists"));
 }
 $("lists").addEventListener("submit", async e => {
   e.preventDefault();

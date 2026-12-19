@@ -53,8 +53,16 @@
         <select id="o" aria-label="Who"></select>
         <input id="d" type="date" aria-label="Due date">
         <select id="r" aria-label="Repeats"><option value="">One-time</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
+        <button type="button" id="aa" class="sec" aria-expanded="false" aria-controls="aap">📎 Attach</button>
         <button>Add</button>
       </form>
+      <div id="aap" class="card attadd stage" hidden>
+        <input id="aau" type="url" inputmode="url" placeholder="Paste a link" aria-label="Link">
+        <input id="aan" placeholder="Name (optional)" aria-label="Link name">
+        <button type="button" id="aal" class="sec">Add link</button>
+        <label class="file">Attach file<input id="aaf" type="file" multiple></label>
+        <ul id="aas" class="atts"></ul>
+      </div>
       <div class="chips" id="who"></div>
       <div class="chips" id="areas"></div>
       <div class="cols">

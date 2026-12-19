@@ -26,6 +26,7 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 
 ## Using it
 - **Board:** add a to-do with area, who and due date. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
+- **Links and files:** tap 📎 Attach when adding a to-do, or open a to-do to add a link or file. When you tick one off, tap "Add link or file" to attach a receipt or confirmation.
 - **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
 - **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
 - **Reno:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
