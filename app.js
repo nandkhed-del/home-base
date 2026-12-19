@@ -103,7 +103,7 @@ async function loadAll(){
 function showView(v){
   S.view = v;
   for (const x of $("tabs").children) x.setAttribute("aria-pressed", x.dataset.v === v);
-  for (const k of ["board","inbox","lists","money","reno","boxes"]) $("v-"+k).hidden = k !== v;
+  for (const k of ["board","inbox","lists","money","reno"]) $("v-"+k).hidden = k !== v;
   scrollTo(0,0);
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showView(b.dataset.v); });
@@ -111,7 +111,7 @@ $("tabs").addEventListener("click", e => { const b = e.target.closest("button");
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno(); renderPurchase(); renderBoxes();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName();
 }
 
 // ---------- big dates ----------
@@ -478,10 +478,22 @@ const BSTAT = ["Invited","Walkthrough","Bid received","Declined","Selected"];
 const num = v => (v === null || v === undefined || v === "") ? null : Number(v);
 const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === item) || {};
 
-$("rseg").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return; S.rview = b.dataset.r;
-  for (const x of $("rseg").children) x.setAttribute("aria-pressed", x === b);
-  for (const v of ["purchase","bids","compare","package"]) $("r-"+v).hidden = v !== S.rview;
+function showR(r){
+  S.rview = r;
+  for (const x of $("rseg").children) x.setAttribute("aria-pressed", x.dataset.r === r);
+  for (const v of ["purchase","bids","compare","package","boxes"]) $("r-"+v).hidden = v !== r;
+}
+$("rseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showR(b.dataset.r); });
+
+// The house tab's name lives in the private database (docs row "house-name"), so the address never lands on GitHub.
+function renderHouseName(){ $("renotab").textContent = S.docs.find(d => d.id === "house-name")?.title || "New house"; }
+$("rname").addEventListener("click", async () => {
+  const cur = $("renotab").textContent, v = prompt("Name for this tab", cur);
+  if (v === null || !v.trim() || v.trim() === cur) return;
+  const row = { id:"house-name", title: v.trim().slice(0, 24), body:"" };
+  const i = S.docs.findIndex(d => d.id === row.id); if (i >= 0) S.docs[i] = row; else S.docs.push(row);
+  renderHouseName();
+  await run(sb.from("docs").upsert(row));
 });
 
 function bidCard(b){
@@ -656,7 +668,7 @@ addEventListener("hashchange", () => { readJump(); if (started) takeJump(); });
 function takeJump(){
   const n = Number(sessionStorage.getItem("hb-box")); if (!n) return;
   sessionStorage.removeItem("hb-box");
-  showView("boxes");
+  showView("reno"); showR("boxes");
   S.bxq = ""; $("bxq").value = ""; S.bxroom = "All";
   const b = S.boxes.find(x => x.num === n);
   S.jump = b ? null : n; S.openBox = b ? b.id : null;
@@ -712,7 +724,7 @@ function renderBoxes(){
   $("boxes2").innerHTML = done.map(b => boxCard(b, ws)).join("");
   $("bxdn").textContent = done.length; $("bxdone").hidden = !done.length;
   if (ws.length && done.length) $("bxdone").open = true;
-  for (const el of $("v-boxes").querySelectorAll("[data-path]")) signed(el.dataset.path).then(u => { if (u.startsWith("https://")) el[el.tagName === "IMG" ? "src" : "href"] = u; });
+  for (const el of $("r-boxes").querySelectorAll("[data-path]")) signed(el.dataset.path).then(u => { if (u.startsWith("https://")) el[el.tagName === "IMG" ? "src" : "href"] = u; });
 }
 
 async function newBox(num){

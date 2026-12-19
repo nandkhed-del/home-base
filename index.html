@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -116,6 +116,7 @@
         <button type="button" data-r="bids" aria-pressed="false">Bids</button>
         <button type="button" data-r="compare" aria-pressed="false">Compare</button>
         <button type="button" data-r="package" aria-pressed="false">Package</button>
+        <button type="button" data-r="boxes" aria-pressed="false">Boxes</button>
       </div>
       <div id="r-purchase">
         <section class="card">
@@ -149,26 +150,27 @@
         <div class="scroll"><table id="cmp" class="cmp"></table></div>
       </div>
       <div id="r-package" hidden><article id="pkg" class="doc"></article></div>
-    </div>
-    <div id="v-boxes" class="view" hidden>
-      <div class="bxtop">
-        <input id="bxq" type="search" placeholder="What are you looking for?" aria-label="Search boxes" autocomplete="off">
-        <button type="button" id="bxadd">+ New box</button>
-      </div>
-      <div class="chips" id="bxrooms"></div>
-      <p id="bxsum" class="hint bxsum"></p>
-      <div id="bxjump"></div>
-      <div id="boxes" class="boxgrid"></div>
-      <details id="bxdone"><summary>Unpacked (<span id="bxdn">0</span>)</summary><div id="boxes2" class="boxgrid"></div></details>
-      <section class="card bxlab">
-        <h3>Print QR labels</h3>
-        <p class="hint">Print numbered labels ahead of time and stick one on each box. Scan a label with your phone camera to open that box here and fill in what's inside. Six labels to a page, sized for 4 × 3⅓ inch label sheets (Avery 5164 or 8164) or plain paper. Print at 100% (actual size).</p>
-        <div class="row">
-          <label>From box<input id="lbf" type="number" min="1" inputmode="numeric" value="1"></label>
-          <label>To box<input id="lbt" type="number" min="1" inputmode="numeric" value="6"></label>
-          <button type="button" id="lbgo">Print labels</button>
+      <div id="r-boxes" hidden>
+        <div class="bxtop">
+          <input id="bxq" type="search" placeholder="What are you looking for?" aria-label="Search boxes" autocomplete="off">
+          <button type="button" id="bxadd">+ New box</button>
         </div>
-      </section>
+        <div class="chips" id="bxrooms"></div>
+        <p id="bxsum" class="hint bxsum"></p>
+        <div id="bxjump"></div>
+        <div id="boxes" class="boxgrid"></div>
+        <details id="bxdone"><summary>Unpacked (<span id="bxdn">0</span>)</summary><div id="boxes2" class="boxgrid"></div></details>
+        <section class="card bxlab">
+          <h3>Print QR labels</h3>
+          <p class="hint">Print numbered labels ahead of time and stick one on each box. Scan a label with your phone camera to open that box here and fill in what's inside. Six labels to a page, sized for 4 × 3⅓ inch label sheets (Avery 5164 or 8164) or plain paper. Print at 100% (actual size).</p>
+          <div class="row">
+            <label>From box<input id="lbf" type="number" min="1" inputmode="numeric" value="1"></label>
+            <label>To box<input id="lbt" type="number" min="1" inputmode="numeric" value="6"></label>
+            <button type="button" id="lbgo">Print labels</button>
+          </div>
+        </section>
+      </div>
+      <p class="rname"><button type="button" class="sec" id="rname">Rename this tab</button></p>
     </div>
   </main>
 
@@ -177,8 +179,7 @@
     <button data-v="inbox" aria-pressed="false">Inbox <span id="inn" class="badge" hidden></span></button>
     <button data-v="lists" aria-pressed="false">Lists</button>
     <button data-v="money" aria-pressed="false">Money</button>
-    <button data-v="reno" aria-pressed="false">Reno</button>
-    <button data-v="boxes" aria-pressed="false">Boxes</button>
+    <button data-v="reno" aria-pressed="false" id="renotab">New house</button>
   </nav>
 </section>
 
@@ -186,9 +187,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=8"></script>
+<script src="config.js?v=9"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="qrcode.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="qrcode.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
