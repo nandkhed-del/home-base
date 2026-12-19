@@ -133,3 +133,6 @@ summary{font-weight:700;font-size:18px;cursor:pointer;min-height:44px;display:fl
 @media(max-width:760px){.lkf{grid-template-columns:minmax(0,1fr)}}
 #pnotes h2{border:0;margin:0 0 6px}
 .folderlink{font-weight:700;color:#2a78cc}
+
+.gbtn{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line,#ccc);background:#fff;color:#1f1f1f;font:inherit;font-weight:600;cursor:pointer}
+.loginbox .or{text-align:center;font-size:13px;opacity:.7;margin:14px 0 8px}

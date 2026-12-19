@@ -59,6 +59,11 @@ $("cf").addEventListener("submit", async e => {
   const { error } = res;
   if (error) { $("lmsg").textContent = "That didn't work. Links expire in an hour and work once, so send a new one."; return; }
 });
+$("gsign").addEventListener("click", async () => {
+  $("lmsg").textContent = "Opening Google…";
+  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } });
+  if (error) $("lmsg").textContent = error.message;
+});
 $("out").addEventListener("click", () => sb.auth.signOut());
 
 sb.auth.onAuthStateChange((_ev, session) => { session ? start(session) : showLogin(); });
