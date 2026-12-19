@@ -24,7 +24,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes" };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -646,9 +646,19 @@ $("links").addEventListener("click", async e => {
 const boxUrl = n => location.origin + location.pathname + "#box=" + n;
 const items = b => String(b.contents || "").split("\n").map(x => x.trim()).filter(Boolean);
 const bphotos = b => Array.isArray(b.photos) ? b.photos : [];
+// Everything in a box: typed or spoken lines, plus named item photos. A line and a photo with the same name are one item.
+function allItems(b){
+  const list = items(b).map(name => ({ name, path:null }));
+  for (const p of bphotos(b)) {
+    const n = String(p.name || "").trim(); if (!n) continue;
+    const same = list.find(x => !x.path && x.name.toLowerCase() === n.toLowerCase());
+    if (same) same.path = p.path; else list.push({ name:n, path:p.path });
+  }
+  return list;
+}
 const words = q => String(q).toLowerCase().replace(/^#|\bbox\b\s*/g, " ").split(/\s+/).filter(Boolean);
 function hit(b, ws){
-  const hay = [b.room, b.spot, b.contents].join("\n").toLowerCase();
+  const hay = [b.room, b.spot, b.contents, ...bphotos(b).map(p => p.name || "")].join("\n").toLowerCase();
   return ws.every(w => hay.includes(w) || (/^\d+$/.test(w) && String(b.num) === w));
 }
 // Highlight search words. Split the raw text first, then escape each piece, so marks never land inside an escape.
@@ -669,7 +679,7 @@ function takeJump(){
   const n = Number(sessionStorage.getItem("hb-box")); if (!n) return;
   sessionStorage.removeItem("hb-box");
   showView("reno"); showR("boxes");
-  S.bxq = ""; $("bxq").value = ""; S.bxroom = "All";
+  S.bxq = ""; $("bxq").value = ""; S.bxroom = "All"; setMode("boxes");
   const b = S.boxes.find(x => x.num === n);
   S.jump = b ? null : n; S.openBox = b ? b.id : null;
   document.activeElement?.blur(); renderBoxes();
@@ -677,19 +687,22 @@ function takeJump(){
 }
 
 function boxCard(b, ws){
-  const open = S.openBox === b.id, it = items(b), ph = bphotos(b);
+  const open = S.openBox === b.id, it = allItems(b).map(x => x.name), ph = bphotos(b);
   const matched = ws.length ? it.filter(x => ws.some(w => x.toLowerCase().includes(w))) : [];
   const shown = matched.length ? matched : it;
   const where = [b.room, b.spot].filter(Boolean);
   return `<article class="box${b.unpacked ? " unp" : ""}" data-id="${esc(b.id)}">
 <button type="button" class="bxhd" aria-expanded="${open}"><span class="bxn">${esc(b.num)}</span><span class="bxw">${where.length ? where.map((x, i) => i ? `<span>${mark(x, ws)}</span>` : `<b>${mark(x, ws)}</b>`).join("") : `<span class="mut">No room yet</span>`}</span><span class="bxct">${it.length} item${it.length === 1 ? "" : "s"}</span></button>
 ${!open ? (shown.length ? `<p class="bxc">${shown.slice(0, 12).map(x => mark(x, ws)).join(", ")}${shown.length > 12 ? `, and ${shown.length - 12} more` : ""}</p>` : it.length ? "" : `<p class="bxc mut">Nothing listed yet. Tap to add what's inside.</p>`) : ""}
-${ph.length ? `<div class="bxph">${ph.map((p, i) => `<span class="ph"><a data-path="${esc(p.path)}" target="_blank" rel="noopener"><img alt="Photo ${i + 1} of box ${esc(b.num)}" data-path="${esc(p.path)}"></a>${open ? `<button type="button" class="bx-px" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button>` : ""}</span>`).join("")}</div>` : ""}
+${ph.length ? `<div class="bxph${open ? " big" : ""}">${ph.map((p, i) => `<figure class="ph"><a data-path="${esc(p.path)}" target="_blank" rel="noopener"><img alt="${esc(p.name || `Photo ${i + 1} of box ${b.num}`)}" data-path="${esc(p.path)}"></a>${open
+  ? `<button type="button" class="bx-px" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button><div class="pn"><input data-pn="${i}" value="${esc(p.name || "")}" placeholder="What is this?" aria-label="Name of photo ${i + 1}"><button type="button" class="sec bx-pmic" data-i="${i}" aria-label="Say the name of photo ${i + 1}">🎤</button></div>`
+  : p.name ? `<figcaption>${mark(p.name, ws)}</figcaption>` : ""}</figure>`).join("")}</div>` : ""}
 ${open ? `<div class="edit">
 <div class="g"><label>Room<input data-bx="room" list="bxroomlist" value="${esc(b.room || "")}" placeholder="e.g. Kitchen"></label>
 <label>Where it's kept<input data-bx="spot" value="${esc(b.spot || "")}" placeholder="e.g. Garage, shelf 2"></label></div>
 <label>What's inside (one item per line)<textarea data-bx="contents" rows="${Math.max(5, Math.min(14, it.length + 2))}" placeholder="Baby monitor&#10;Winter coats&#10;Passports folder">${esc(b.contents || "")}</textarea></label>
-<div class="row"><label class="file">📷 Add photo<input type="file" class="bx-f" accept="image/*" multiple></label>
+<div class="row"><button type="button" class="sec bx-mic" aria-pressed="false">🎤 Say items</button>
+<label class="file">📷 Add item photos<input type="file" class="bx-f" accept="image/*" multiple></label>
 <label class="chk"><input type="checkbox" data-bx="unpacked"${b.unpacked ? " checked" : ""}> Unpacked</label>
 <button type="button" class="sec bx-print">Print this label</button></div>
 <div class="acts"><button type="button" class="bx-del">Delete box</button><button type="button" class="bx-cls">Done</button></div></div>` : ""}
@@ -719,6 +732,17 @@ function renderBoxes(){
     ? (vis.length ? `${vis.length} box${vis.length === 1 ? "" : "es"} match "${S.bxq.trim()}"` : `No box has "${S.bxq.trim()}" in it yet.`)
     : S.boxes.length ? `${total} packed box${total === 1 ? "" : "es"}${S.bxroom !== "All" ? " in " + S.bxroom : ""}. Tap a box to see or change what's inside.` : "";
   $("bxjump").innerHTML = S.jump ? `<div class="card bxnew"><b>Box ${esc(S.jump)} isn't set up yet.</b><div class="row"><button type="button" id="bxmk">Set up box ${esc(S.jump)}</button><button type="button" class="sec" id="bxno">Not now</button></div></div>` : "";
+  $("bxdone").classList.toggle("off", S.bxmode === "items");
+  if (S.bxmode === "items") {
+    // Every item in every box, A to Z, each pointing at its box. A number search still narrows to that box.
+    const list = [];
+    for (const b of vis) for (const it of allItems(b)) if (only || !ws.length || ws.every(w => it.name.toLowerCase().includes(w) || [b.room, b.spot].join(" ").toLowerCase().includes(w))) list.push([it, b]);
+    list.sort((x, y) => x[0].name.localeCompare(y[0].name, undefined, { sensitivity:"base" }) || x[1].num - y[1].num);
+    $("bxsum").textContent = list.length ? `${list.length} item${list.length === 1 ? "" : "s"}${ws.length ? ` match "${S.bxq.trim()}"` : ""}. Tap one to open its box.` : ws.length ? `No item matches "${S.bxq.trim()}".` : "No items listed yet.";
+    $("boxes").innerHTML = list.length ? `<ul class="bxitems">${list.map(([it, b]) => `<li><button type="button" class="bxi" data-id="${esc(b.id)}">${it.path ? `<img alt="" data-path="${esc(it.path)}">` : `<span class="noimg"></span>`}<span>${mark(it.name, ws)}</span><span class="bxin${b.unpacked ? " unp" : ""}">Box ${esc(b.num)}${b.room ? " · " + esc(b.room) : ""}${b.unpacked ? " · unpacked" : ""}</span></button></li>`).join("")}</ul>` : "";
+    for (const el of $("r-boxes").querySelectorAll("[data-path]")) signed(el.dataset.path).then(u => { if (u.startsWith("https://")) el[el.tagName === "IMG" ? "src" : "href"] = u; });
+    return;
+  }
   $("boxes").innerHTML = packed.length ? packed.map(b => boxCard(b, ws)).join("")
     : !S.boxes.length ? `<p class="empty">No boxes yet. Tap "+ New box", or print labels below and scan one to start.</p>` : ws.length ? "" : `<p class="empty">Everything here is unpacked.</p>`;
   $("boxes2").innerHTML = done.map(b => boxCard(b, ws)).join("");
@@ -735,7 +759,42 @@ async function newBox(num){
   renderBoxes();
   document.querySelector(`.box[data-id="${CSS.escape(made.id)}"] [data-bx=room]`)?.focus();
 }
-$("bxadd").addEventListener("click", () => newBox());
+$("bxadd").addEventListener("click", () => { setMode("boxes"); newBox(); });
+function setMode(m){ S.bxmode = m; for (const x of $("bxmode").children) x.setAttribute("aria-pressed", x.dataset.m === m); }
+$("bxmode").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { setMode(b.dataset.m); renderBoxes(); } });
+
+// ---------- say items out loud ----------
+// Uses the phone's built-in speech recognition where the browser has it (free). Say "next" or "comma" between items.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+function stopMic(){ if (rec) { const r = rec; rec = null; try { r.stop(); } catch {} } for (const b of document.querySelectorAll(".bx-mic")) { b.setAttribute("aria-pressed", "false"); b.textContent = "🎤 Say items"; } for (const b of document.querySelectorAll(".bx-pmic")) { b.setAttribute("aria-pressed", "false"); b.textContent = "🎤"; } }
+function startMic(id, btn){
+  const pi = btn.dataset.i, one = pi !== undefined;
+  const ta = one ? btn.closest(".pn").querySelector("input") : btn.closest(".box").querySelector("[data-bx=contents]");
+  if (!SR) {
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    status(one ? "Tap the microphone on your keyboard and say what it is." : 'Tap the microphone on your keyboard and say each item. Say "new line" between items.');
+    return;
+  }
+  stopMic(); status("");
+  const r = new SR(); rec = r;
+  r.lang = navigator.language || "en-US"; r.continuous = true; r.interimResults = false;
+  r.continuous = !one;
+  btn.setAttribute("aria-pressed", "true"); btn.textContent = one ? "■" : "■ Stop listening";
+  r.onresult = e => {
+    const said = [...e.results].slice(e.resultIndex).filter(x => x.isFinal).map(x => x[0].transcript).join(", ");
+    if (one) { const v = cap(said.trim().replace(/\.$/, "")); if (!v) return; ta.value = v; namePhoto(id, Number(pi), v); return; }
+    const add = said.split(/\s*(?:,|\bnext\b|\bcomma\b|\bnew line\b|\.)\s*/i).map(x => x.trim()).filter(Boolean).map(cap);
+    if (!add.length) return;
+    ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, "") + "\n" : "") + add.join("\n");
+    ta.rows = Math.max(ta.rows, Math.min(14, ta.value.split("\n").length + 2));
+    saveBox(id, { contents: ta.value });
+  };
+  r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") status("The app needs microphone permission. Allow it in your browser settings, or use the mic on your keyboard."); };
+  r.onend = () => { if (rec === r) stopMic(); };
+  try { r.start(); } catch { stopMic(); }
+}
 $("bxjump").addEventListener("click", e => {
   if (e.target.closest("#bxmk")) newBox(S.jump);
   else if (e.target.closest("#bxno")) { S.jump = null; renderBoxes(); }
@@ -743,15 +802,39 @@ $("bxjump").addEventListener("click", e => {
 $("bxq").addEventListener("input", () => { S.bxq = $("bxq").value; renderBoxes(); });
 $("bxrooms").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.bxroom = b.dataset.room; renderBoxes(); } });
 
+function namePhoto(id, i, name){
+  const b = S.boxes.find(x => x.id === id); if (!b || !bphotos(b)[i]) return;
+  saveBox(id, { photos: bphotos(b).map((p, k) => k === i ? { ...p, name: name.trim() } : p) });
+}
+// Phone photos are 3-5 MB. Shrink them to about 1600 px wide JPEGs (around 200-400 KB) so thousands fit in Supabase's free storage.
+async function shrink(file){
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation:"from-image" });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    const out = await new Promise(r => c.toBlob(r, "image/jpeg", 0.8));
+    return out && out.size < file.size ? out : file;
+  } catch { return file; }
+}
 async function saveBox(id, patch){
   const b = S.boxes.find(x => x.id === id); if (!b) return;
   Object.assign(b, patch);
   await run(sb.from("boxes").update(patch).eq("id", id));
 }
+$("boxes").addEventListener("click", e => {
+  const it = e.target.closest(".bxi"); if (!it) return;
+  const b = S.boxes.find(x => x.id === it.dataset.id); if (!b) return;
+  setMode("boxes"); S.bxq = ""; $("bxq").value = ""; S.bxroom = "All"; S.openBox = b.id;
+  if (b.unpacked) $("bxdone").open = true;
+  renderBoxes(); document.querySelector(`.box[data-id="${CSS.escape(b.id)}"]`)?.scrollIntoView({ block:"start" });
+});
 for (const root of [$("boxes"), $("boxes2")]) {
   root.addEventListener("click", async e => {
     const card = e.target.closest(".box"); if (!card) return; const id = card.dataset.id;
     const b = S.boxes.find(x => x.id === id); if (!b) return;
+    if (e.target.closest(".bx-mic, .bx-pmic")) { const btn = e.target.closest(".bx-mic, .bx-pmic"); if (btn.getAttribute("aria-pressed") === "true") stopMic(); else startMic(id, btn); return; }
+    if (e.target.closest(".bxhd") || e.target.closest(".bx-cls")) stopMic();
     if (e.target.closest(".bxhd")) { S.openBox = S.openBox === id ? null : id; document.activeElement?.blur(); renderAll(); }
     else if (e.target.closest(".bx-cls")) { S.openBox = null; document.activeElement?.blur(); renderAll(); }
     else if (e.target.closest(".bx-print")) printLabels([b.num]);
@@ -776,15 +859,24 @@ for (const root of [$("boxes"), $("boxes2")]) {
       const files = [...el.files]; if (!files.length) return;
       status("Uploading…"); const added = [];
       for (const f of files) {
-        const ext = (f.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
+        const img = await shrink(f), jpg = img.type === "image/jpeg";
+        const ext = jpg ? "jpg" : (f.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
         const path = "boxes/" + crypto.randomUUID() + "." + ext;
-        const { error } = await sb.storage.from("inbox").upload(path, f, { contentType: f.type || "image/jpeg" });
+        const { error } = await sb.storage.from("inbox").upload(path, img, { contentType: img.type || "image/jpeg" });
         if (error) { fail(error); continue; }
-        added.push({ path, at: new Date().toISOString() });
+        added.push({ path, name:"", at: new Date().toISOString() });
       }
       status("");
       const b = S.boxes.find(x => x.id === id);
-      if (b && added.length) { document.activeElement?.blur(); await saveBox(id, { photos: [...bphotos(b), ...added] }); renderAll(); }
+      if (b && added.length) {
+        const first = bphotos(b).length;
+        document.activeElement?.blur(); await saveBox(id, { photos: [...bphotos(b), ...added] }); renderAll();
+        // Jump to the first new photo's name box so naming each item is the next step.
+        document.querySelector(`.box[data-id="${CSS.escape(id)}"] [data-pn="${first}"]`)?.focus();
+        status(added.length > 1 ? "Give each photo a name so you can search for it." : "");
+      }
+    } else if (el.dataset.pn !== undefined) {
+      namePhoto(id, Number(el.dataset.pn), el.value);
     } else if (el.dataset.bx === "unpacked") {
       document.activeElement?.blur(); await saveBox(id, { unpacked: el.checked });
       if (el.checked) { S.openBox = null; toast("Box marked unpacked"); }
