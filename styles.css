@@ -206,3 +206,22 @@ mark{background:var(--band);color:#1c1a2e;border-radius:3px;padding:0 2px}
 .rname button{min-height:38px;font-size:14px}
 .tabs button{line-height:1.1;overflow-wrap:anywhere}
 .seg{gap:4px}.seg button{font-size:14px}
+.bxmode{margin:10px 0 0;max-width:320px}
+#bxdone.off{display:none}
+.bxitems{gap:6px}
+.bxi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:start;background:var(--card);color:var(--ink);font-weight:600;border-radius:12px;padding:10px 14px}
+.bxin{font-size:13px;color:var(--mut);font-weight:600;white-space:nowrap}
+.bxin.unp{opacity:.7}
+.bx-mic[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bxph figure{margin:0;width:84px}
+.bxph figcaption{font-size:12px;line-height:1.25;margin-top:3px;color:var(--mut);overflow-wrap:anywhere}
+.bxph.big{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.bxph.big figure{width:auto}
+.bxph.big img{width:100%;height:auto;aspect-ratio:1}
+.pn{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:4px;margin-top:4px}
+.pn input{min-height:40px;padding:4px 8px;font-size:16px}
+.pn button{min-height:40px;padding:0}
+.bx-pmic[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bxi{grid-template-columns:44px minmax(0,1fr) auto;padding:6px 14px 6px 6px}
+.bxi img,.bxi .noimg{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--line);display:block}
+.bxi .noimg{background:transparent}
