@@ -1,6 +1,6 @@
 # Home base
 
-A shared family app: to-do board, countdown to big dates, screenshot inbox, recurring items, checklists and household money. Works on iPhone and Android from the home screen.
+A shared family app: to-do board, countdown to big dates, screenshot inbox, recurring items and checklists. Works on iPhone and Android from the home screen.
 
 ## Setup (about 15 minutes, once)
 
@@ -30,7 +30,6 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
 - **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
 - **Reno:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
-- **Money:** log payments and anything taken off what you owe.
 - **Big dates:** tap "+ Big date" in the yellow header.
 
 ## Adding someone else

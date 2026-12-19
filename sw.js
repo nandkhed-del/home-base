@@ -1,5 +1,5 @@
 // Keeps the app opening fast; always checks the network first (skipping the browser cache) so updates show up.
-const CACHE = "home-base-v7";
+const CACHE = "home-base-v8";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.json", "icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

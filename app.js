@@ -1,4 +1,4 @@
-// Home base — shared family to-dos, inbox, checklists and money, backed by Supabase.
+// Home base — shared family to-dos, inbox, checklists and renovation, backed by Supabase.
 {
 const AREAS = [["Baby","#d9457a"],["Move","#2a78cc"],["Eshaan","#d9730d"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"],["Renovation","#8a5a2b"]];
 const WHO = ["Both","Nandini","Aditya"];
@@ -12,7 +12,6 @@ const parse = s => { const [y,m,d] = String(s).split("-").map(Number); return ne
 const today = () => iso(new Date());
 const days = s => Math.round((parse(s) - parse(today())) / 864e5);
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
-const money = n => Number(n).toLocaleString(undefined,{style:"currency",currency:"USD"});
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
 const ropts = sel => Object.entries(RECUR).map(([v,l]) => `<option value="${v}"${v===(sel||"")?" selected":""}>${l}</option>`).join("");
@@ -24,7 +23,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], ledger:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[] };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -86,12 +85,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && st
 async function loadAll(){
   const res = await Promise.all([
     sb.from("tasks").select("*"), sb.from("dates").select("*"),
-    sb.from("ledger").select("*").order("date",{ascending:false}), sb.from("inbox").select("*").order("created_at",{ascending:false}),
+    sb.from("inbox").select("*").order("created_at",{ascending:false}),
     sb.from("bids").select("*").order("created_at"), sb.from("bid_lines").select("*"), sb.from("docs").select("*"),
     sb.from("links").select("*")
   ]);
   const bad = res.find(r => r.error); if (bad) { fail(bad.error); return; }
-  [S.tasks, S.dates, S.ledger, S.inbox, S.bids, S.lines, S.docs, S.links] = res.map(r => r.data);
+  [S.tasks, S.dates, S.inbox, S.bids, S.lines, S.docs, S.links] = res.map(r => r.data);
   status(""); renderAll();
 }
 
@@ -100,14 +99,14 @@ $("tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   S.view = b.dataset.v;
   for (const x of $("tabs").children) x.setAttribute("aria-pressed", x === b);
-  for (const v of ["board","inbox","lists","money","reno"]) $("v-"+v).hidden = v !== S.view;
+  for (const v of ["board","inbox","lists","reno"]) $("v-"+v).hidden = v !== S.view;
   scrollTo(0,0);
 });
 
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderMoney(); renderReno(); renderPurchase();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase();
 }
 
 // ---------- big dates ----------
@@ -426,38 +425,6 @@ $("nl").addEventListener("submit", e => {
   e.preventDefault(); const n = $("nln").value.trim(); if (!n) return;
   if (!S.newLists.includes(n)) S.newLists.push(n); $("nln").value = ""; renderLists();
 });
-
-// ---------- money ----------
-$("md").value = today();
-function renderMoney(){
-  const payees = [...new Set(S.ledger.map(x => x.payee))];
-  $("payees").innerHTML = payees.map(p => `<option value="${esc(p)}">`).join("");
-  const months = {};
-  for (const x of S.ledger) (months[x.date.slice(0,7)] ||= []).push(x);
-  $("money").innerHTML = Object.keys(months).sort().reverse().map(m => {
-    const rows = months[m], tot = {};
-    for (const x of rows) { tot[x.payee] ||= { paid:0, ded:0 }; tot[x.payee][x.kind === "Deduction" ? "ded" : "paid"] += Number(x.amount); }
-    const label = parse(m + "-01").toLocaleDateString(undefined, { month:"long", year:"numeric" });
-    return `<section class="mon"><h2>${esc(label)}</h2>
-<div class="tot">${Object.entries(tot).map(([p,v]) => `<span>${esc(p)}: ${esc(money(v.paid))} paid${v.ded ? `, ${esc(money(v.ded))} taken off` : ""}</span>`).join("")}</div>
-<ul>${rows.map(x => `<li class="led" data-id="${esc(x.id)}"><div><b>${esc(x.payee)}</b>${x.what ? ` · ${esc(x.what)}` : ""}<div class="meta">${esc(fmt(x.date))} · ${esc(x.kind)}</div></div><b class="${x.kind==="Deduction"?"neg":""}">${x.kind==="Deduction"?"−":""}${esc(money(x.amount))}</b><button type="button" class="x" aria-label="Delete entry">×</button></li>`).join("")}</ul></section>`;
-  }).join("") || `<p class="empty">No entries yet. Add a payment above.</p>`;
-}
-$("mf").addEventListener("submit", async e => {
-  e.preventDefault();
-  const row = { payee:$("mp").value.trim(), what:$("mw").value.trim(), amount:Number($("ma").value), kind:$("mk").value, date:$("md").value };
-  if (!row.payee || !(row.amount >= 0)) return;
-  $("mw").value = ""; $("ma").value = "";
-  await run(sb.from("ledger").insert(row)); loadAll();
-});
-$("money").addEventListener("click", async e => {
-  const b = e.target.closest(".x"); if (!b) return;
-  const id = b.closest(".led").dataset.id, x = S.ledger.find(r => r.id === id);
-  S.ledger = S.ledger.filter(r => r.id !== id); renderMoney();
-  await run(sb.from("ledger").delete().eq("id", id));
-  if (x) toast("Entry deleted", () => run(sb.from("ledger").insert(x)).then(loadAll));
-});
-
 
 // ---------- renovation ----------
 const ITEMS = [
