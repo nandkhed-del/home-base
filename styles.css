@@ -200,3 +200,36 @@ mark{background:var(--band);color:#1c1a2e;border-radius:3px;padding:0 2px}
 .bxi{grid-template-columns:44px minmax(0,1fr) auto;padding:6px 14px 6px 6px}
 .bxi img,.bxi .noimg{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--line);display:block}
 .bxi .noimg{background:transparent}
+
+/* holidays: gift lists */
+.gfhol{margin:0 0 12px}
+#gfnew{border-style:dashed}
+.gfsum{display:flex;flex-wrap:wrap;gap:10px 26px;margin:0 0 14px}
+.gfsum div{display:grid;line-height:1.15}
+.gfsum b{font-size:28px;font-weight:800}
+.gfsum span{font-size:13px;color:var(--mut);font-weight:600}
+.gfadd{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) minmax(0,1fr) minmax(0,.8fr) auto;gap:8px}
+.gfadd .gfsecret{grid-column:1/-1}
+@media(max-width:820px){.gfadd{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gfadd>#gfg{grid-column:1/-1;order:-1}.gfadd>#gfp{order:-2;grid-column:1/-1}.gfadd button{grid-column:1/-1}}
+.gfsecret{display:flex;flex-wrap:wrap;gap:4px 16px}
+.gfsecret .chk{min-height:36px;font-size:15px;color:var(--ink)}
+.gfgt{font-size:15px;color:var(--mut);margin:22px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.gfperson{background:var(--card);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.gfperson.sec{box-shadow:inset 0 0 0 2px #b3243b55}
+.gfph{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;padding:12px 14px 6px}
+.gfph b{font-size:18px;margin-inline-end:auto}
+.gfph>span:last-child{font-size:14px;color:var(--mut);font-weight:600}
+.gfperson ul{gap:0}
+.gf{border-top:1px solid var(--line);padding:0 14px}
+.gfhd{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:start;width:100%;text-align:start;background:none;color:var(--ink);padding:10px 0;font-weight:400;min-height:0}
+.gfhd b{font-weight:600}
+.gfhd .meta span+span::before{content:none}
+.sdot{width:12px;height:12px;border-radius:50%;background:var(--c);margin-top:6px}
+.gfp{font-weight:800;text-align:end;white-space:nowrap}
+.gfp small{display:block;font-size:12px;font-weight:400;color:var(--mut)}
+.gflink{display:inline-block;font-size:14px;font-weight:700;color:#2a78cc;text-decoration:none;margin:-4px 0 10px 22px}
+.edit .gflink{margin:-4px 0 0}
+.gf .edit{padding-bottom:14px;margin-top:2px}
+.gfsec{color:#b3243b;font-weight:700}
+.gfmore{width:100%;background:none;color:#178a7a;border-top:1px dashed var(--line);border-radius:0;text-align:start;font-size:14px;padding:0 14px;min-height:42px}
+.tabs button{font-size:14px}

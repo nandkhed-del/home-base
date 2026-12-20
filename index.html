@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 
@@ -159,6 +159,30 @@
       </div>
       <p class="rname"><button type="button" class="sec" id="rname">Rename this tab</button></p>
     </div>
+    <div id="v-gifts" class="view" hidden>
+      <div class="chips gfhol" id="gfhol"></div>
+      <div id="gfmain">
+        <div class="gfsum" id="gfsum"></div>
+        <form id="gfadd" class="card gfadd">
+          <input id="gfp" placeholder="Who is it for?" aria-label="Who is it for" list="gfpeople" autocomplete="off" required>
+          <input id="gfg" placeholder="Gift idea" aria-label="Gift" autocomplete="off">
+          <select id="gfgr" aria-label="Group"></select>
+          <input id="gfe" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Est. $" aria-label="Estimated cost">
+          <button>Add gift</button>
+          <div id="gfsecret" class="gfsecret"></div>
+        </form>
+        <datalist id="gfpeople"></datalist>
+        <div class="chips" id="gfstat"></div>
+        <div class="chips" id="gfgrp"></div>
+        <div id="gflist"></div>
+        <section class="card bxlab">
+          <h3>Bring in receipts</h3>
+          <p class="hint">Pick receipt files whose names start with a gift's code (from a list moved over from somewhere else). Each one is added to its gift. Files already added are skipped.</p>
+          <label class="file">Choose receipt files<input id="gfimp" type="file" multiple accept="image/*,application/pdf"></label>
+        </section>
+      </div>
+      <p id="gfsetup" class="empty" hidden>Holidays needs a one-time setup in Supabase before it can save anything. Run the Holidays part of schema.sql in the SQL Editor, then reopen the app.</p>
+    </div>
   </main>
 
   <nav class="tabs" id="tabs">
@@ -166,13 +190,14 @@
     <button data-v="inbox" aria-pressed="false">Inbox <span id="inn" class="badge" hidden></span></button>
     <button data-v="lists" aria-pressed="false">Lists</button>
     <button data-v="reno" aria-pressed="false" id="renotab">New house</button>
+    <button data-v="gifts" aria-pressed="false">Holidays</button>
   </nav>
 </section>
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=12"></script>
+<script src="config.js?v=13"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

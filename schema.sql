@@ -142,3 +142,45 @@ grant select, insert, update, delete on boxes to authenticated;
 alter publication supabase_realtime add table boxes;
 
 -- Your own starter content is in seed.sql, which stays off GitHub. Run it after this file.
+
+-- Holidays: gift lists, one per holiday (e.g. "Christmas 2026").
+-- A gift can be kept secret from some household members: put their emails in hidden_from.
+-- The database itself hides those rows from them, so a surprise stays a surprise on every phone.
+alter table members add column if not exists name text;   -- first name shown in the app, e.g. for "Keep secret from ..."
+create table if not exists gifts (
+  id uuid primary key default gen_random_uuid(),
+  holiday text not null default 'Christmas',
+  person text not null,                     -- who the gift is for
+  grp text not null default 'Family',       -- Family, Colleagues, Direct reports, ...
+  gift text not null default '',
+  status text not null default 'idea',      -- idea, watching, bought, shipped, arrived, wrapped, given
+  est numeric(10,2),
+  budget numeric(10,2),
+  paid numeric(10,2),
+  shop text default '',
+  order_no text default '',
+  carrier text default '',
+  tracking text default '',
+  eta date,
+  link text default '',
+  notes text default '',
+  receipts jsonb not null default '[]'::jsonb,
+  sort numeric,
+  hidden_from text[] not null default '{}', -- lower-case emails of members who must not see this gift
+  created_by text default lower(auth.jwt() ->> 'email'),
+  created_at timestamptz not null default now()
+);
+alter table gifts enable row level security;
+create or replace function my_email() returns text language sql stable as $$ select lower(auth.jwt() ->> 'email') $$;
+create policy "household gifts, minus surprises" on gifts for all
+  using (is_member() and not (my_email() = any(hidden_from)))
+  with check (is_member() and not (my_email() = any(hidden_from)));
+grant select, insert, update, delete on gifts to authenticated;
+grant execute on function my_email() to authenticated;
+alter publication supabase_realtime add table gifts;
+-- Receipts for gifts live in their own private bucket, in a folder named after the gift,
+-- and can only be opened by someone who can see that gift.
+insert into storage.buckets (id, name, public) values ('gifts', 'gifts', false) on conflict do nothing;
+create policy "gift receipts read" on storage.objects for select using (bucket_id = 'gifts' and is_member() and exists (select 1 from gifts g where g.id::text = split_part(storage.objects.name, '/', 1)));
+create policy "gift receipts add" on storage.objects for insert with check (bucket_id = 'gifts' and is_member() and exists (select 1 from gifts g where g.id::text = split_part(storage.objects.name, '/', 1)));
+create policy "gift receipts delete" on storage.objects for delete using (bucket_id = 'gifts' and is_member() and exists (select 1 from gifts g where g.id::text = split_part(storage.objects.name, '/', 1)));
