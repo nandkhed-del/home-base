@@ -269,3 +269,4 @@ mark{background:var(--band);color:#1c1a2e;border-radius:3px;padding:0 2px}
 .fd-x{min-height:36px;width:32px;padding:0;background:transparent;color:var(--mut);font-size:18px}
 .fdadd{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px}
 @media(max-width:600px){.fdadd{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fdadd #fdw,.fdadd button{grid-column:1/-1}}
+.mvd{display:grid;gap:6px}.mvd .lbl{font-size:13px;font-weight:600;color:var(--mut)}.gfyears{margin:0 0 12px}

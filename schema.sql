@@ -193,7 +193,7 @@ create table if not exists occasions (
   kind text not null default 'holiday',     -- holiday, birthday, anniversary or family (many people's dates on one card)
   date date,
   yearly boolean not null default false,    -- birthdays and anniversaries come back every year
-  dates jsonb not null default '[]'::jsonb, -- for a "family" card: [{"who": "...", "md": "MM-DD", "kind": "birthday" | "anniversary"}]
+  dates jsonb not null default '[]'::jsonb, -- "family" card: [{"who","md":"MM-DD","kind"}]; a holiday that moves (Diwali): [{"date":"YYYY-MM-DD"}]
   hidden_from text[] not null default '{}', -- lower-case emails of members who must not see it
   created_by text default lower(auth.jwt() ->> 'email'),
   created_at timestamptz not null default now()
@@ -205,6 +205,7 @@ create policy "household occasions, minus surprises" on occasions for all
 grant select, insert, update, delete on occasions to authenticated;
 alter publication supabase_realtime add table occasions;
 alter table gifts add column if not exists occasion_id uuid references occasions(id) on delete cascade;
+alter table gifts add column if not exists year int;               -- for yearly cards: which year's celebration the gift is for
 -- Turn each existing holiday name into an occasion and link its gifts to it.
 insert into occasions (name, kind, date, created_by)
   select distinct g.holiday, 'holiday', case when g.holiday ilike 'christmas %' and substring(g.holiday from '\d{4}') is not null then make_date(substring(g.holiday from '\d{4}')::int, 12, 25) end, null
