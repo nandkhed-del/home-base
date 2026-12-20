@@ -175,6 +175,11 @@
         <div class="chips" id="gfstat"></div>
         <div class="chips" id="gfgrp"></div>
         <div id="gflist"></div>
+        <section class="card bxlab">
+          <h3>Bring in receipts</h3>
+          <p class="hint">Pick receipt files whose names start with a gift's code (from a list moved over from somewhere else). Each one is added to its gift. Files already added are skipped.</p>
+          <label class="file">Choose receipt files<input id="gfimp" type="file" multiple accept="image/*,application/pdf"></label>
+        </section>
       </div>
       <p id="gfsetup" class="empty" hidden>Holidays needs a one-time setup in Supabase before it can save anything. Run the Holidays part of schema.sql in the SQL Editor, then reopen the app.</p>
     </div>

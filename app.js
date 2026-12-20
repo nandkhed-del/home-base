@@ -1053,6 +1053,30 @@ $("gflist").addEventListener("change", async e => {
   }
 });
 
+// Bulk receipt import: files named "<gift id>__<file name>" go to that gift. Used to move receipts in from elsewhere.
+$("gfimp").addEventListener("change", async e => {
+  const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+  let added = 0, skipped = 0, unknown = 0;
+  for (const [i, f] of files.entries()) {
+    status(`Adding receipts… ${i + 1} of ${files.length}`);
+    const m = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})__(.+)$/i.exec(f.name);
+    const g = m && S.gifts.find(x => x.id === m[1].toLowerCase());
+    if (!g) { unknown++; continue; }
+    const name = m[2];
+    if ((g.receipts || []).some(r => r.name === name)) { skipped++; continue; }
+    const ext = (name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+    const path = g.id + "/" + crypto.randomUUID() + "." + ext;
+    const { error } = await sb.storage.from("gifts").upload(path, f, { contentType: f.type || "application/octet-stream" });
+    if (error) { fail(error); continue; }
+    const receipts = [...(g.receipts || []), { name, path, at: new Date().toISOString() }];
+    g.receipts = receipts;
+    if (await run(sb.from("gifts").update({ receipts }).eq("id", g.id))) added++;
+  }
+  status("");
+  toast(`Added ${added} receipt${added === 1 ? "" : "s"}` + (skipped ? `, ${skipped} already there` : "") + (unknown ? `, ${unknown} didn't match a gift you can see` : "") + ".");
+  loadAll();
+});
+
 // ---------- offline shell ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
