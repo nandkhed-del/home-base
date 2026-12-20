@@ -1,6 +1,6 @@
 # Home base
 
-A shared family app: to-do board, countdown to big dates, screenshot inbox, recurring items, checklists and household money. Works on iPhone and Android from the home screen.
+A shared family app: to-do board, countdown to big dates, screenshot inbox, recurring items and checklists. Works on iPhone and Android from the home screen.
 
 ## Setup (about 15 minutes, once)
 
@@ -30,7 +30,6 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
 - **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
 - **Reno:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
-- **Money:** log payments and anything taken off what you owe.
 - **Boxes** (in the house tab, next to Purchase and Bids): one card per storage box with its number, room, where it's kept, what's inside (one item per line) and photos. Search "baby monitor" to find the box it's in. Print QR labels from the bottom of Boxes (6 per page, fits Avery 5164/8164 label sheets; print at 100%), stick one on each box, and scan it with your phone camera to open that box. Tick "Unpacked" once a box is emptied. To fill a box quickly: tap **Add item photos** and snap each item, then type or tap 🎤 to say its name; or tap **Say items** and list things out loud, saying "next" between them. Photos are shrunk before upload so they fit in Supabase's free storage. **All items** lists everything across every box, A to Z, with photos.
 - **Big dates:** tap "+ Big date" in the yellow header.
 - **Tab name:** the house tab is called "New house" until you tap "Rename this tab" at the bottom of it. The name is saved in your database, not on GitHub.

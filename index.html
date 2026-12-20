@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 
@@ -96,20 +96,6 @@
       </form>
     </div>
 
-    <div id="v-money" class="view" hidden>
-      <h2>Household money</h2>
-      <p class="hint">Payments to people who help at home, and anything taken off what you owe them.</p>
-      <form id="mf" class="addbar">
-        <input id="mp" placeholder="Who (e.g. cleaner)" aria-label="Who" list="payees" required>
-        <datalist id="payees"></datalist>
-        <input id="mw" placeholder="What for" aria-label="What for">
-        <input id="ma" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
-        <select id="mk" aria-label="Kind"><option>Paid</option><option>Deduction</option></select>
-        <input id="md" type="date" aria-label="Date" required>
-        <button>Add</button>
-      </form>
-      <div id="money"></div>
-    </div>
     <div id="v-reno" class="view" hidden>
       <div class="seg" id="rseg">
         <button type="button" data-r="purchase" aria-pressed="true">Purchase</button>
@@ -179,15 +165,14 @@
     <button data-v="board" aria-pressed="true">Board</button>
     <button data-v="inbox" aria-pressed="false">Inbox <span id="inn" class="badge" hidden></span></button>
     <button data-v="lists" aria-pressed="false">Lists</button>
-    <button data-v="money" aria-pressed="false">Money</button>
     <button data-v="reno" aria-pressed="false" id="renotab">New house</button>
   </nav>
 </section>
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=11"></script>
+<script src="config.js?v=12"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
