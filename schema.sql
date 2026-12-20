@@ -190,8 +190,10 @@ create policy "gift receipts delete" on storage.objects for delete using (bucket
 create table if not exists occasions (
   id uuid primary key default gen_random_uuid(),
   name text not null,                       -- e.g. Christmas 2026, Aditya's birthday 2027
-  kind text not null default 'holiday',     -- holiday or birthday
+  kind text not null default 'holiday',     -- holiday, birthday, anniversary or family (many people's dates on one card)
   date date,
+  yearly boolean not null default false,    -- birthdays and anniversaries come back every year
+  dates jsonb not null default '[]'::jsonb, -- for a "family" card: [{"who": "...", "md": "MM-DD", "kind": "birthday" | "anniversary"}]
   hidden_from text[] not null default '{}', -- lower-case emails of members who must not see it
   created_by text default lower(auth.jwt() ->> 'email'),
   created_at timestamptz not null default now()

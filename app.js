@@ -32,7 +32,7 @@ function fail(e){ console.error(e); status("Something didn't save. Check your co
 async function run(q){ const { data, error } = await q; if (error) { fail(error); return null; } return data ?? true; }
 function toast(msg, fn, label){ $("tm").textContent = msg; undoFn = fn; $("undo").textContent = label || "Undo"; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
 $("undo").addEventListener("click", () => { if (undoFn) undoFn(); undoFn = null; $("toast").hidden = true; });
-function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform"); }
+function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform,.fdadd,.ocf"); }
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !editing()) renderAll(); }, 0));
 
 // ---------- sign in ----------
@@ -944,21 +944,32 @@ ${track ? `<a class="gflink" href="${esc(track)}" target="_blank" rel="noopener"
 <div class="acts"><button type="button" class="gf-del">Delete</button><button type="button" class="gf-cls">Close</button></div></div>` : ""}
 </li>`;
 }
-const OCICON = { holiday:"🎁", birthday:"🎂" };
+const OCICON = { holiday:"🎁", birthday:"🎂", anniversary:"💍", family:"🎉" };
 const ocIcon = o => /christmas/i.test(o.name) ? "🎄" : /diwali/i.test(o.name) ? "🪔" : OCICON[o.kind] || "🎁";
-const ocSort = (a, b) => { const r = o => !o.date ? [1, 0] : days(o.date) >= 0 ? [0, days(o.date)] : [2, -days(o.date)];
+const OCKINDS = [["holiday","Holiday"],["birthday","Birthday"],["anniversary","Anniversary"],["family","Family dates (many people)"]];
+// The next time a month-day comes round, this year or next.
+function nextMD(md){ const y = new Date().getFullYear(), d = y + "-" + md; return days(d) >= 0 ? d : (y + 1) + "-" + md; }
+const ocEntries = o => (Array.isArray(o.dates) ? o.dates : []).filter(e => e && e.who && /^\d\d-\d\d$/.test(e.md || "")).map(e => ({ ...e, next: nextMD(e.md) })).sort((a, b) => a.next.localeCompare(b.next));
+function ocNext(o){
+  if (o.kind === "family") return ocEntries(o)[0]?.next || null;
+  if (!o.date) return null;
+  return o.yearly ? nextMD(o.date.slice(5)) : o.date;
+}
+const ocSort = (a, b) => { const r = o => { const d = ocNext(o); return !d ? [1, 0] : days(d) >= 0 ? [0, days(d)] : [2, -days(d)]; };
   const [x, y] = [r(a), r(b)]; return x[0] - y[0] || x[1] - y[1] || a.name.localeCompare(b.name); };
+const soon = d => { const n = days(d); return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 0 ? `in ${n} days` : ""; };
 function whenText(o){
-  if (!o.date) return ""; const n = days(o.date);
-  return fmt(o.date) + (n === 0 ? " · today" : n === 1 ? " · tomorrow" : n > 0 ? ` · in ${n} days` : "");
+  const d = ocNext(o); if (!d) return "";
+  if (o.kind === "family") { const e = ocEntries(o)[0]; return `Next: ${e.who} · ${fmt(d)} · ${soon(d)}`; }
+  return [fmt(d), soon(d)].filter(Boolean).join(" · ");
 }
 function renderTiles(){
   const tiles = [...S.occs].sort(ocSort).map(o => {
     const gs = S.gifts.filter(g => g.occasion_id === o.id), bought = gs.filter(g => GBOUGHT.has(g.status)).length;
     const spent = gs.filter(g => GBOUGHT.has(g.status)).reduce((s, g) => s + gcost(g), 0), sec = hiddenLabel(o);
-    const past = o.date && days(o.date) < 0;
+    const nx = ocNext(o), past = nx && days(nx) < 0;
     return `<button type="button" class="gftile${past ? " past" : ""}${sec ? " sec" : ""}" data-oc="${esc(o.id)}">
-<span class="gfti">${ocIcon(o)}</span><b>${esc(o.name)}</b>${o.date ? `<span class="gftw">${esc(whenText(o))}</span>` : ""}
+<span class="gfti">${ocIcon(o)}</span><b>${esc(o.name)}</b>${nx ? `<span class="gftw">${esc(whenText(o))}</span>` : ""}${o.kind === "family" ? `<span class="gftw">${ocEntries(o).length} dates through the year</span>` : ""}
 <span class="gfts">${gs.length ? `${bought} of ${gs.length} bought · ${esc(usd(spent))} spent` : "No gifts yet"}</span>${sec ? `<span class="gfsec">🔒 ${esc(sec)}</span>` : ""}</button>`;
   });
   $("gftiles").innerHTML = tiles.join("") + `<button type="button" class="gftile add" id="ocnew"><span class="gfti">＋</span><b>Add a holiday or birthday</b></button>`;
@@ -979,11 +990,21 @@ function renderGifts(){
   if (!o) { renderTiles(); return; }
   $("gftitle").textContent = ocIcon(o) + " " + o.name;
   $("gfwhen").textContent = [whenText(o), hiddenLabel(o) && "🔒 " + hiddenLabel(o)].filter(Boolean).join("  ");
-  $("gfsetb").innerHTML = `<div class="g"><label>Name<input data-oc="name" value="${esc(o.name)}"></label><label>Date<input data-oc="date" type="date" value="${esc(o.date || "")}"></label></div>
-<label>Kind<select data-oc="kind"><option value="holiday"${o.kind !== "birthday" ? " selected" : ""}>Holiday</option><option value="birthday"${o.kind === "birthday" ? " selected" : ""}>Birthday</option></select></label>
+  const fam = o.kind === "family", ents = ocEntries(o);
+  $("gfsetb").innerHTML = `<label>Name<input data-oc="name" value="${esc(o.name)}"></label>
+${fam ? "" : `<div class="g"><label>Date<input data-oc="date" type="date" value="${esc(o.date || "")}"></label>
+<label>Kind<select data-oc="kind">${OCKINDS.slice(0, 3).map(([k, l]) => `<option value="${k}"${o.kind === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
+<label class="chk"><input type="checkbox" data-oc="yearly"${o.yearly ? " checked" : ""}> Comes back every year</label>`}
 <div class="gfsecret">${secretBoxes("oc-sethide", o.hidden_from || [])}</div>
 <p class="hint">Hiding it hides every gift in it too.</p>
 <div class="acts"><button type="button" class="oc-del">Delete with all its gifts</button></div>`;
+  // Family card: everyone's dates through the year, soonest first, with a quick way to add a gift for each.
+  $("gfdates").hidden = !fam;
+  if (fam) $("gfdates").innerHTML = `<h3 class="gfgt">Coming up</h3><ul class="fdl">${ents.map(e => { const n = S.gifts.filter(g => g.occasion_id === o.id && g.person === e.who).length;
+    return `<li class="fd"><span class="fdi">${e.kind === "anniversary" ? "💍" : "🎂"}</span><span class="fdw"><b>${esc(e.who)}</b><span>${esc(fmt(e.next))} · ${esc(soon(e.next))}${n ? ` · ${n} gift${n === 1 ? "" : "s"}` : ""}</span></span>
+<button type="button" class="sec fd-gift" data-p="${esc(e.who)}">+ Gift</button><button type="button" class="fd-x" data-md="${esc(e.md)}" data-who="${esc(e.who)}" aria-label="Remove ${esc(e.who)}">×</button></li>`; }).join("")}</ul>
+<form class="fdadd card" id="fdadd"><input id="fdw" placeholder="Name, e.g. Grandma" aria-label="Whose date" required><input id="fdd" type="date" aria-label="Date" required>
+<select id="fdk" aria-label="Kind"><option value="birthday">Birthday</option><option value="anniversary">Anniversary</option></select><button>Add date</button></form>`;
   const all = S.gifts.filter(g => g.occasion_id === o.id);
   const people = [...new Set(all.map(g => g.person))];
   $("gfpeople").innerHTML = [...new Set([...people, ...S.gifts.map(g => g.person), ...S.members.map(m => m.name).filter(Boolean)])].map(p => `<option value="${esc(p)}">`).join("");
@@ -1051,13 +1072,14 @@ $("gftiles").addEventListener("click", e => {
 $("gfback").addEventListener("click", () => openOc(null));
 $("ock").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.ockind = b.dataset.k;
   for (const x of $("ock").children) x.setAttribute("aria-pressed", x.dataset.k === S.ockind);
-  $("ocn").placeholder = S.ockind === "birthday" ? "e.g. Aditya's birthday 2027" : "e.g. Diwali 2027"; });
+  $("ocn").placeholder = { birthday:"e.g. Grandma's birthday", anniversary:"e.g. Our anniversary", family:"e.g. Family celebrations" }[S.ockind] || "e.g. Diwali 2027";
+  $("ocd").hidden = S.ockind === "family"; });
 $("ocn").addEventListener("input", () => renderOcSecret(true));
 $("occancel").addEventListener("click", () => { $("ocf").hidden = true; });
 $("ocf").addEventListener("submit", async e => {
   e.preventDefault(); const name = $("ocn").value.trim().slice(0, 60); if (!name) return;
   const hidden_from = checkedEmails($("ocsecret"));
-  const r = await run(sb.from("occasions").insert({ name, kind: S.ockind, date: $("ocd").value || null, hidden_from }).select());
+  const r = await run(sb.from("occasions").insert({ name, kind: S.ockind, date: S.ockind === "family" ? null : $("ocd").value || null, yearly: S.ockind === "birthday" || S.ockind === "anniversary", hidden_from }).select());
   if (!r) return;
   $("ocf").hidden = true; S.occs.push(r[0]); openOc(r[0].id);
   if (hidden_from.length) toast(`Added. ${namesFor(hidden_from)} won't see it or its gifts.`);
@@ -1067,11 +1089,28 @@ $("gfset").addEventListener("change", async e => {
   const o = S.occs.find(x => x.id === S.oc); if (!o) return;
   let patch;
   if (e.target.classList.contains("oc-sethide")) patch = { hidden_from: toggleHidden(o.hidden_from, e.target.value, e.target.checked) };
+  else if (e.target.dataset.oc === "yearly") patch = { yearly: e.target.checked };
   else if (e.target.dataset.oc) { const f = e.target.dataset.oc; let v = e.target.value.trim(); if (f === "name" && !v) return; if (f === "date" && !v) v = null; patch = { [f]: v }; }
   if (!patch) return;
   Object.assign(o, patch); document.activeElement?.blur(); renderAll();
   await run(sb.from("occasions").update(patch).eq("id", o.id));
   if (patch.name) await run(sb.from("gifts").update({ holiday: patch.name }).eq("occasion_id", o.id));
+});
+// Family card dates: add, remove, and jump to adding a gift for that person.
+async function saveDates(o, list){ o.dates = list; renderAll(); await run(sb.from("occasions").update({ dates: list }).eq("id", o.id)); }
+$("gfdates").addEventListener("submit", async e => {
+  e.preventDefault(); const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  const who = $("fdw").value.trim(), d = $("fdd").value; if (!who || !d) return;
+  document.activeElement?.blur();
+  await saveDates(o, [...(o.dates || []), { who, md: d.slice(5), kind: $("fdk").value }]);
+});
+$("gfdates").addEventListener("click", async e => {
+  const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  const g = e.target.closest(".fd-gift");
+  if (g) { $("gfp").value = g.dataset.p; renderSecretAdd(true); $("gfadd").scrollIntoView({ block:"center", behavior:"smooth" }); $("gfg").focus(); return; }
+  const x = e.target.closest(".fd-x"); if (!x) return;
+  if (!confirm(`Remove ${x.dataset.who}'s date?`)) return;
+  await saveDates(o, (o.dates || []).filter(d => !(d.who === x.dataset.who && d.md === x.dataset.md)));
 });
 $("gfset").addEventListener("click", async e => {
   if (!e.target.closest(".oc-del")) return;
