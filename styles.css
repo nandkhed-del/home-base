@@ -183,24 +183,6 @@ mark{background:var(--band);color:#1c1a2e;border-radius:3px;padding:0 2px}
 .bxlab h3{margin:0 0 6px}
 .bxlab label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut);flex:0 1 120px}
 
-/* QR label sheets: 6 per US letter page, 4in x 3.33in each (Avery 5164 / 8164 layout) */
-#labels{color:#000;background:#fff}
-.sheet{width:8.5in;height:11in;padding:0.5in 0.156in 0;display:grid;grid-template-columns:4in 4in;grid-auto-rows:3.333in;column-gap:0.188in;break-after:page;box-sizing:border-box}
-.sheet:last-child{break-after:auto}
-.lab{display:grid;grid-template-columns:2.1in minmax(0,1fr);gap:0.15in;align-items:center;padding:0.25in;overflow:hidden}
-.lab .qr svg{width:2.1in;height:2.1in;display:block}
-.lt{display:grid;line-height:1.1}
-.lt small{font-size:14pt;font-weight:600}
-.lt b{font-size:48pt;font-weight:800;line-height:1}
-.lr{font-size:13pt;font-weight:600;margin-top:6pt;border-bottom:1px solid #000;padding-bottom:2pt;min-height:1.4em}
-.lh{font-size:8pt;margin-top:6pt}
-@media print{
-  @page{size:letter;margin:0}
-  body.printing{background:#fff}
-  body.printing>*:not(#labels){display:none!important}
-  body.printing #labels{display:block!important}
-}
-@media screen{body.printing #labels{display:none!important}}
 .box .edit .file{display:inline-flex;font-size:15px;color:var(--ink)}
 .rname{margin-top:28px;text-align:center}
 .rname button{min-height:38px;font-size:14px}
