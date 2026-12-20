@@ -23,7 +23,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", hol:"", gopen:null, gstat:null, ggrp:"All" };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", gopen:null, gstat:null, ggrp:"All" };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -97,9 +97,9 @@ async function loadAll(){
   S.boxesMissing = !!bx.error; S.boxes = bx.data || [];
   if (bx.error) console.warn(bx.error);
   // Holidays too. The database leaves out any gift that is a surprise for whoever is signed in.
-  const [gf, mb] = await Promise.all([sb.from("gifts").select("*"), sb.from("members").select("*")]);
-  S.giftsMissing = !!gf.error; S.gifts = gf.data || []; S.members = mb.data || [];
-  if (gf.error) console.warn(gf.error);
+  const [gf, mb, oc] = await Promise.all([sb.from("gifts").select("*"), sb.from("members").select("*"), sb.from("occasions").select("*")]);
+  S.giftsMissing = !!gf.error || !!oc.error; S.gifts = gf.data || []; S.members = mb.data || []; S.occs = oc.data || [];
+  if (gf.error || oc.error) console.warn(gf.error || oc.error);
   status(""); renderAll(); takeJump();
 }
 
@@ -866,7 +866,7 @@ function printLabels(nums){
   const range = nums.length > 1 && nums.every((n, i) => n === nums[0] + i) ? nums[0] + "-" + nums[nums.length - 1] : nums.join(",");
   const p = new URLSearchParams({ b: boxUrl("").replace(/#box=$/, ""), n: range });
   for (const n of nums) { const b = S.boxes.find(x => x.num === n); if (b && b.room) p.set("r" + n, b.room); }
-  const w = window.open("labels.html?v=13#" + p.toString(), "_blank");
+  const w = window.open("labels.html?v=14#" + p.toString(), "_blank");
   if (!w) status("Your browser blocked the label page. Allow pop-ups for this app and try again.");
 }
 $("lbgo").addEventListener("click", () => {
@@ -886,18 +886,27 @@ const gcolor = k => ({idea:"#9aa6a0",watching:"#c9a227",bought:"#2f6fb0",shipped
 const glabel = k => (GSTAT.find(x => x[0] === k) || GSTAT[0])[1];
 const gcost = g => num(g.paid) ?? num(g.est) ?? 0;
 const usd = n => "$" + Math.round(n || 0).toLocaleString();
-const others = () => S.members.filter(m => String(m.email).toLowerCase() !== S.me);
 const mname = m => m.name || String(m.email).split("@")[0];
 const myName = () => { const m = S.members.find(x => String(x.email).toLowerCase() === S.me); return m && m.name; };
-function hiddenLabel(g){
-  const h = (g.hidden_from || []).map(e => S.members.find(m => String(m.email).toLowerCase() === e)).filter(Boolean).map(mname);
-  return h.length ? "Secret from " + h.join(" and ") : (g.hidden_from || []).length ? "Secret" : "";
+// People, not emails: one person can have more than one email on the members list, and hiding from them covers all of them.
+function people(){
+  const me = myName(), map = new Map();
+  for (const m of S.members) {
+    const e = String(m.email).toLowerCase(), n = mname(m);
+    if (e === S.me || (me && n === me)) continue;
+    if (!map.has(n)) map.set(n, []); map.get(n).push(e);
+  }
+  return [...map].map(([name, emails]) => ({ name, emails }));
 }
-function holidays(){
-  const l = [...new Set(S.gifts.map(g => g.holiday))];
-  if (S.hol && !l.includes(S.hol)) l.push(S.hol);
-  // Newest year first, then by name.
-  return l.sort((a, b) => (b.match(/\d{4}/)?.[0] || "").localeCompare(a.match(/\d{4}/)?.[0] || "") || a.localeCompare(b));
+const checkedEmails = root => [...root.querySelectorAll("input:checked")].flatMap(x => x.value.split(","));
+const namesFor = list => people().filter(p => p.emails.some(e => list.includes(e))).map(p => p.name).join(" and ");
+function toggleHidden(list, value, on){ const set = new Set(list || []); for (const e of value.split(",")) on ? set.add(e) : set.delete(e); return [...set]; }
+function secretBoxes(cls, checked, label){
+  return people().map(p => `<label class="chk"><input type="checkbox" class="${cls}" value="${esc(p.emails.join(","))}"${p.emails.every(e => checked.includes(e)) ? " checked" : ""}> 🔒 ${label || "Hide from"} ${esc(p.name)}</label>`).join("");
+}
+function hiddenLabel(g){
+  const h = [...new Set((g.hidden_from || []).map(e => S.members.find(m => String(m.email).toLowerCase() === e)).filter(Boolean).map(mname))];
+  return h.length ? "Secret from " + h.join(" and ") : (g.hidden_from || []).length ? "Secret" : "";
 }
 function giftRow(g){
   const open = S.gopen === g.id, secret = hiddenLabel(g);
@@ -909,7 +918,6 @@ function giftRow(g){
   if (secret) tags.push(`<span class="gfsec">🔒 ${esc(secret)}</span>`);
   const link = fixUrl(g.link);
   const track = CARRIER[g.carrier] && (g.tracking || g.carrier === "Amazon") ? CARRIER[g.carrier] + (g.carrier === "Amazon" ? "" : encodeURIComponent(g.tracking)) : "";
-  const mine = others().map(m => String(m.email).toLowerCase());
   return `<li class="gf${open ? " open" : ""}" data-id="${esc(g.id)}" style="--c:${gcolor(g.status)}">
 <button type="button" class="gfhd" aria-expanded="${open}"><i class="sdot"></i><span><b>${esc(g.gift || "Untitled gift")}</b><span class="meta">${tags.join("")}</span></span><span class="gfp">${esc(usd(gcost(g)))}<small>${num(g.paid) !== null ? "paid" : "est."}</small></span></button>
 ${!open && link ? `<a class="gflink" href="${esc(link)}" target="_blank" rel="noopener">View item ↗</a>` : ""}
@@ -932,17 +940,51 @@ ${track ? `<a class="gflink" href="${esc(track)}" target="_blank" rel="noopener"
 <label>Notes<textarea data-g="notes" rows="3">${esc(g.notes || "")}</textarea></label>
 <div class="attbox"><span class="lbl">Receipts</span>${(g.receipts || []).length ? `<ul class="atts">${g.receipts.map((r, i) => `<li><a data-gpath="${esc(r.path)}" target="_blank" rel="noopener">📎 ${esc(r.name || "Receipt")}</a><button type="button" class="att-x gf-rx" data-i="${i}" aria-label="Remove ${esc(r.name || "receipt")}">×</button></li>`).join("")}</ul>` : ""}
 <div class="attadd"><label class="file">Add receipt<input type="file" class="gf-f" accept="image/*,application/pdf" multiple></label></div></div>
-${mine.length ? `<div class="gfsecret">${others().map(m => { const e = String(m.email).toLowerCase(); return `<label class="chk"><input type="checkbox" class="gf-hide" value="${esc(e)}"${(g.hidden_from || []).includes(e) ? " checked" : ""}> 🔒 Keep secret from ${esc(mname(m))}</label>`; }).join("")}</div>` : ""}
+<div class="gfsecret">${secretBoxes("gf-hide", g.hidden_from || [], "Keep secret from")}</div>
 <div class="acts"><button type="button" class="gf-del">Delete</button><button type="button" class="gf-cls">Close</button></div></div>` : ""}
 </li>`;
 }
+const OCICON = { holiday:"🎁", birthday:"🎂" };
+const ocIcon = o => /christmas/i.test(o.name) ? "🎄" : /diwali/i.test(o.name) ? "🪔" : OCICON[o.kind] || "🎁";
+const ocSort = (a, b) => { const r = o => !o.date ? [1, 0] : days(o.date) >= 0 ? [0, days(o.date)] : [2, -days(o.date)];
+  const [x, y] = [r(a), r(b)]; return x[0] - y[0] || x[1] - y[1] || a.name.localeCompare(b.name); };
+function whenText(o){
+  if (!o.date) return ""; const n = days(o.date);
+  return fmt(o.date) + (n === 0 ? " · today" : n === 1 ? " · tomorrow" : n > 0 ? ` · in ${n} days` : "");
+}
+function renderTiles(){
+  const tiles = [...S.occs].sort(ocSort).map(o => {
+    const gs = S.gifts.filter(g => g.occasion_id === o.id), bought = gs.filter(g => GBOUGHT.has(g.status)).length;
+    const spent = gs.filter(g => GBOUGHT.has(g.status)).reduce((s, g) => s + gcost(g), 0), sec = hiddenLabel(o);
+    const past = o.date && days(o.date) < 0;
+    return `<button type="button" class="gftile${past ? " past" : ""}${sec ? " sec" : ""}" data-oc="${esc(o.id)}">
+<span class="gfti">${ocIcon(o)}</span><b>${esc(o.name)}</b>${o.date ? `<span class="gftw">${esc(whenText(o))}</span>` : ""}
+<span class="gfts">${gs.length ? `${bought} of ${gs.length} bought · ${esc(usd(spent))} spent` : "No gifts yet"}</span>${sec ? `<span class="gfsec">🔒 ${esc(sec)}</span>` : ""}</button>`;
+  });
+  $("gftiles").innerHTML = tiles.join("") + `<button type="button" class="gftile add" id="ocnew"><span class="gfti">＋</span><b>Add a holiday or birthday</b></button>`;
+}
+function renderOcSecret(auto){
+  const who = auto ? $("ocn").value.toLowerCase() : "";
+  const prev = checkedEmails($("ocsecret"));
+  // A birthday named for the other person starts out hidden from them.
+  const pick = people().filter(p => who.includes(p.name.toLowerCase())).flatMap(p => p.emails);
+  $("ocsecret").innerHTML = secretBoxes("oc-hide", [...prev, ...pick]);
+}
 function renderGifts(){
-  $("gfsetup").hidden = !S.giftsMissing; $("gfmain").hidden = S.giftsMissing;
-  if (S.giftsMissing) { $("gfhol").innerHTML = ""; return; }
-  const hs = holidays();
-  if (!S.hol || !hs.includes(S.hol)) S.hol = hs[0] || "Christmas " + new Date().getFullYear();
-  $("gfhol").innerHTML = [...new Set([...hs, S.hol])].map(h => `<button type="button" data-h="${esc(h)}" aria-pressed="${h === S.hol}">${esc(h)}</button>`).join("") + `<button type="button" id="gfnew">+ Holiday</button>`;
-  const all = S.gifts.filter(g => g.holiday === S.hol);
+  $("gfsetup").hidden = !S.giftsMissing;
+  if (S.giftsMissing) { $("gfmain").hidden = true; $("gfhome").hidden = true; return; }
+  const o = S.occs.find(x => x.id === S.oc);
+  if (!o) S.oc = null;
+  $("gfhome").hidden = !!o; $("gfmain").hidden = !o;
+  if (!o) { renderTiles(); return; }
+  $("gftitle").textContent = ocIcon(o) + " " + o.name;
+  $("gfwhen").textContent = [whenText(o), hiddenLabel(o) && "🔒 " + hiddenLabel(o)].filter(Boolean).join("  ");
+  $("gfsetb").innerHTML = `<div class="g"><label>Name<input data-oc="name" value="${esc(o.name)}"></label><label>Date<input data-oc="date" type="date" value="${esc(o.date || "")}"></label></div>
+<label>Kind<select data-oc="kind"><option value="holiday"${o.kind !== "birthday" ? " selected" : ""}>Holiday</option><option value="birthday"${o.kind === "birthday" ? " selected" : ""}>Birthday</option></select></label>
+<div class="gfsecret">${secretBoxes("oc-sethide", o.hidden_from || [])}</div>
+<p class="hint">Hiding it hides every gift in it too.</p>
+<div class="acts"><button type="button" class="oc-del">Delete with all its gifts</button></div>`;
+  const all = S.gifts.filter(g => g.occasion_id === o.id);
   const people = [...new Set(all.map(g => g.person))];
   $("gfpeople").innerHTML = [...new Set([...people, ...S.gifts.map(g => g.person), ...S.members.map(m => m.name).filter(Boolean)])].map(p => `<option value="${esc(p)}">`).join("");
   $("gfgr").innerHTML = opts(GGROUPS, $("gfgr").value || "Family");
@@ -968,15 +1010,14 @@ function renderGifts(){
 <ul>${items.map(giftRow).join("")}</ul><button type="button" class="gfmore" data-p="${esc(p)}" data-gr="${esc(gr)}">+ Another gift for ${esc(p)}</button></section>`;
     }
   }
-  $("gflist").innerHTML = h || `<p class="empty">${all.length ? "No gifts match this filter." : `No gifts for ${esc(S.hol)} yet. Add the first one above.`}</p>`;
+  $("gflist").innerHTML = h || `<p class="empty">${all.length ? "No gifts match this filter." : `No gifts for ${esc(o.name)} yet. Add the first one above.`}</p>`;
   for (const a of $("gflist").querySelectorAll("a[data-gpath]")) giftSigned(a.dataset.gpath).then(u => { if (u.startsWith("https://")) a.href = u; });
 }
 // "Keep secret from …" on the add form. It turns itself on when the gift is for that person.
 function renderSecretAdd(auto){
-  const o = others(), who = auto ? $("gfp").value.trim().toLowerCase() : "";
-  const prev = new Set([...$("gfsecret").querySelectorAll("input:checked")].map(x => x.value));
-  $("gfsecret").innerHTML = o.map(m => { const e = String(m.email).toLowerCase(), auto = m.name && m.name.toLowerCase() === who;
-    return `<label class="chk"><input type="checkbox" value="${esc(e)}"${auto || prev.has(e) ? " checked" : ""}> 🔒 Keep secret from ${esc(mname(m))}</label>`; }).join("");
+  const who = auto ? $("gfp").value.trim().toLowerCase() : "";
+  const pick = people().filter(p => p.name.toLowerCase() === who).flatMap(p => p.emails);
+  $("gfsecret").innerHTML = secretBoxes("", [...checkedEmails($("gfsecret")), ...pick], "Keep secret from");
 }
 $("gfp").addEventListener("input", () => renderSecretAdd(true));
 async function giftSigned(path){
@@ -993,18 +1034,54 @@ async function updGift(id, patch){
 $("gfadd").addEventListener("submit", async e => {
   e.preventDefault();
   const person = $("gfp").value.trim(); if (!person) return;
-  const hidden_from = [...$("gfsecret").querySelectorAll("input:checked")].map(x => x.value);
-  const row = { holiday: S.hol, person, gift: $("gfg").value.trim(), grp: $("gfgr").value, est: num($("gfe").value), hidden_from, sort: Date.now() / 1e6 };
+  const hidden_from = checkedEmails($("gfsecret"));
+  const oc = S.occs.find(x => x.id === S.oc); if (!oc) return;
+  const row = { holiday: oc.name, occasion_id: oc.id, person, gift: $("gfg").value.trim(), grp: $("gfgr").value, est: num($("gfe").value), hidden_from, sort: Date.now() / 1e6 };
   $("gfg").value = ""; $("gfe").value = ""; $("gfg").focus();
   const r = await run(sb.from("gifts").insert(row));
-  if (r) toast(hidden_from.length ? `Added. ${others().filter(m => hidden_from.includes(String(m.email).toLowerCase())).map(mname).join(" and ")} won't see it.` : "Gift added");
+  if (r) toast(hidden_from.length ? `Added. ${namesFor(hidden_from)} won't see it.` : "Gift added");
   loadAll();
 });
-$("gfhol").addEventListener("click", e => {
+function openOc(id){ S.oc = id; S.gopen = null; S.gstat = null; S.ggrp = "All"; $("gfset").open = false; document.activeElement?.blur(); renderGifts(); scrollTo(0, 0); }
+$("gftiles").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "gfnew") { const v = prompt("Name the holiday, e.g. Diwali 2027", ""); if (!v || !v.trim()) return; S.hol = v.trim().slice(0, 40); }
-  else S.hol = b.dataset.h;
-  S.gopen = null; S.gstat = null; renderGifts();
+  if (b.id === "ocnew") { $("ocf").hidden = false; $("ocn").value = ""; $("ocd").value = ""; $("ocsecret").innerHTML = ""; renderOcSecret(false); $("ocn").focus(); return; }
+  openOc(b.dataset.oc);
+});
+$("gfback").addEventListener("click", () => openOc(null));
+$("ock").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.ockind = b.dataset.k;
+  for (const x of $("ock").children) x.setAttribute("aria-pressed", x.dataset.k === S.ockind);
+  $("ocn").placeholder = S.ockind === "birthday" ? "e.g. Aditya's birthday 2027" : "e.g. Diwali 2027"; });
+$("ocn").addEventListener("input", () => renderOcSecret(true));
+$("occancel").addEventListener("click", () => { $("ocf").hidden = true; });
+$("ocf").addEventListener("submit", async e => {
+  e.preventDefault(); const name = $("ocn").value.trim().slice(0, 60); if (!name) return;
+  const hidden_from = checkedEmails($("ocsecret"));
+  const r = await run(sb.from("occasions").insert({ name, kind: S.ockind, date: $("ocd").value || null, hidden_from }).select());
+  if (!r) return;
+  $("ocf").hidden = true; S.occs.push(r[0]); openOc(r[0].id);
+  if (hidden_from.length) toast(`Added. ${namesFor(hidden_from)} won't see it or its gifts.`);
+  loadAll();
+});
+$("gfset").addEventListener("change", async e => {
+  const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  let patch;
+  if (e.target.classList.contains("oc-sethide")) patch = { hidden_from: toggleHidden(o.hidden_from, e.target.value, e.target.checked) };
+  else if (e.target.dataset.oc) { const f = e.target.dataset.oc; let v = e.target.value.trim(); if (f === "name" && !v) return; if (f === "date" && !v) v = null; patch = { [f]: v }; }
+  if (!patch) return;
+  Object.assign(o, patch); document.activeElement?.blur(); renderAll();
+  await run(sb.from("occasions").update(patch).eq("id", o.id));
+  if (patch.name) await run(sb.from("gifts").update({ holiday: patch.name }).eq("occasion_id", o.id));
+});
+$("gfset").addEventListener("click", async e => {
+  if (!e.target.closest(".oc-del")) return;
+  const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  const n = S.gifts.filter(g => g.occasion_id === o.id).length;
+  if (!confirm(`Delete ${o.name}${n ? ` and its ${n} gift${n === 1 ? "" : "s"}` : ""}? This can't be undone.`)) return;
+  const paths = S.gifts.filter(g => g.occasion_id === o.id).flatMap(g => (g.receipts || []).map(r => r.path)).filter(Boolean);
+  await run(sb.from("occasions").delete().eq("id", o.id));
+  if (paths.length) await sb.storage.from("gifts").remove(paths);
+  openOc(null); loadAll();
 });
 $("gfstat").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.gstat = S.gstat === b.dataset.s ? null : b.dataset.s; renderGifts(); } });
 $("gfgrp").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.ggrp = b.dataset.gr; renderGifts(); } });
@@ -1030,8 +1107,7 @@ $("gflist").addEventListener("click", async e => {
 $("gflist").addEventListener("change", async e => {
   const li = e.target.closest(".gf"); if (!li) return; const id = li.dataset.id, g = S.gifts.find(x => x.id === id); if (!g) return;
   if (e.target.classList.contains("gf-hide")) {
-    const set = new Set(g.hidden_from || []); e.target.checked ? set.add(e.target.value) : set.delete(e.target.value);
-    await updGift(id, { hidden_from: [...set] });
+    await updGift(id, { hidden_from: toggleHidden(g.hidden_from, e.target.value, e.target.checked) });
   } else if (e.target.classList.contains("gf-f")) {
     const files = [...e.target.files]; if (!files.length) return;
     status("Uploading…"); const list = [];

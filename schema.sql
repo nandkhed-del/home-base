@@ -184,3 +184,32 @@ insert into storage.buckets (id, name, public) values ('gifts', 'gifts', false) 
 create policy "gift receipts read" on storage.objects for select using (bucket_id = 'gifts' and is_member() and exists (select 1 from gifts g where g.id::text = split_part(storage.objects.name, '/', 1)));
 create policy "gift receipts add" on storage.objects for insert with check (bucket_id = 'gifts' and is_member() and exists (select 1 from gifts g where g.id::text = split_part(storage.objects.name, '/', 1)));
 create policy "gift receipts delete" on storage.objects for delete using (bucket_id = 'gifts' and is_member() and exists (select 1 from gifts g where g.id::text = split_part(storage.objects.name, '/', 1)));
+
+-- Holidays, part 2: occasions (holidays and birthdays), shown as tiles.
+-- A whole occasion can be hidden from someone (say, a surprise birthday). Its gifts are hidden along with it.
+create table if not exists occasions (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,                       -- e.g. Christmas 2026, Aditya's birthday 2027
+  kind text not null default 'holiday',     -- holiday or birthday
+  date date,
+  hidden_from text[] not null default '{}', -- lower-case emails of members who must not see it
+  created_by text default lower(auth.jwt() ->> 'email'),
+  created_at timestamptz not null default now()
+);
+alter table occasions enable row level security;
+create policy "household occasions, minus surprises" on occasions for all
+  using (is_member() and not (my_email() = any(hidden_from)))
+  with check (is_member() and not (my_email() = any(hidden_from)));
+grant select, insert, update, delete on occasions to authenticated;
+alter publication supabase_realtime add table occasions;
+alter table gifts add column if not exists occasion_id uuid references occasions(id) on delete cascade;
+-- Turn each existing holiday name into an occasion and link its gifts to it.
+insert into occasions (name, kind, date, created_by)
+  select distinct g.holiday, 'holiday', case when g.holiday ilike 'christmas %' and substring(g.holiday from '\d{4}') is not null then make_date(substring(g.holiday from '\d{4}')::int, 12, 25) end, null
+  from gifts g where g.occasion_id is null and not exists (select 1 from occasions o where o.name = g.holiday);
+update gifts g set occasion_id = o.id from occasions o where g.occasion_id is null and o.name = g.holiday;
+-- A gift also disappears for anyone who can't see its occasion.
+drop policy if exists "household gifts, minus surprises" on gifts;
+create policy "household gifts, minus surprises" on gifts for all
+  using (is_member() and not (my_email() = any(hidden_from)) and (occasion_id is null or exists (select 1 from occasions o where o.id = gifts.occasion_id)))
+  with check (is_member() and not (my_email() = any(hidden_from)) and (occasion_id is null or exists (select 1 from occasions o where o.id = gifts.occasion_id)));
