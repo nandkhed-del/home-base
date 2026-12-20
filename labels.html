@@ -13,6 +13,8 @@ body{margin:0;font-family:Figtree,system-ui,sans-serif;color:#000}
 .bar{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;background:#f4b43c}
 .bar button{font:inherit;font-weight:700;font-size:17px;min-height:44px;padding:0 22px;border:0;border-radius:10px;background:#1d1d1f;color:#fff;cursor:pointer}
 .bar p{margin:0;font-size:14px;line-height:1.35;flex:1 1 260px}
+.bar button[hidden]{display:none}
+.bar button.sec{background:#fff;color:#1d1d1f;font-weight:600}
 #msg{padding:24px 16px;font-size:16px}
 @media screen{
   body{background:#e9e9ec}
@@ -38,8 +40,10 @@ body{margin:0;font-family:Figtree,system-ui,sans-serif;color:#000}
 </head>
 <body>
 <div class="bar">
-  <button type="button" id="go">Print</button>
-  <p>Print at 100% (actual size), on letter paper or Avery 5164/8164 sheets. On iPhone, if nothing happens, tap the Share button and choose Print.</p>
+  <button type="button" class="sec" id="back">‹ Back</button>
+  <button type="button" id="pdf">Print or save PDF</button>
+  <button type="button" class="sec" id="go">Print page</button>
+  <p>Letter paper or Avery 5164/8164 sheets, printed at 100% (actual size). On a phone, tap <b>Print or save PDF</b>, then choose Print (or Save to Files) from the menu that opens.</p>
 </div>
 <div id="msg" hidden></div>
 <div id="sheets"></div>
@@ -81,9 +85,84 @@ body{margin:0;font-family:Figtree,system-ui,sans-serif;color:#000}
   addEventListener("beforeprint", () => document.querySelectorAll(".sheet").forEach(s => s.style.zoom = 1));
   addEventListener("afterprint", fit);
 
-  const doPrint = () => { try { print(); } catch (e) { msg("Your browser can't print from here. Use its Share or menu button and choose Print."); } };
+  const doPrint = () => { try { print(); } catch (e) { msg("This browser can't print the page. Tap Print or save PDF instead."); } };
   document.getElementById("go").addEventListener("click", doPrint);
-  if (nums.length) setTimeout(doPrint, 400);
+  document.getElementById("pdf").addEventListener("click", () => sharePdf().catch(e => { if (e && e.name !== "AbortError") msg("Couldn't make the PDF. Try again."); }));
+  document.getElementById("back").addEventListener("click", () => { if (history.length > 1) history.back(); else location.href = base; });
+  // Phones ignore print() (an iPhone home-screen app most of all), so only print on open on a computer.
+  const phone = matchMedia("(pointer:coarse)").matches;
+  if (phone) document.getElementById("go").hidden = true;
+  else if (nums.length) setTimeout(doPrint, 400);
+
+  // ---------- PDF ----------
+  // A plain PDF built by hand (no library): same layout as the page, in points (72 per inch).
+  // Phones hand it to the share menu, which has Print and Save to Files; computers download it.
+  function makePdf(){
+    const W = 612, H = 792, top = 36, left = 11.232, colW = 288, gap = 13.536, rowH = 240, pad = 18, qs = 151.2;
+    const latin = t => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+    const str = t => "(" + latin(t).replace(/[\\()]/g, c => "\\" + c) + ")";
+    const wid = (t, size) => latin(t).length * size * 0.56;            // rough Helvetica-Bold width
+    const text = (t, x, y, size, font) => `BT /${font} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${str(t)} Tj ET\n`;
+    const pages = [];
+    for (let i = 0; i < nums.length; i += 6) {
+      let c = "0 g\n";
+      nums.slice(i, i + 6).forEach((n, k) => {
+        const x0 = left + (k % 2) * (colW + gap), yTop = H - top - Math.floor(k / 2) * rowH;
+        // QR code, one rectangle per run of dark squares in a row
+        const q = qrcode(0, "M"); q.addData(base + "#box=" + n); q.make();
+        const m = q.getModuleCount(), cs = qs / m, qx = x0 + pad, qy = yTop - (rowH - qs) / 2;
+        for (let r = 0; r < m; r++) for (let col = 0; col < m; col++) {
+          if (!q.isDark(r, col)) continue;
+          let e = col; while (e + 1 < m && q.isDark(r, e + 1)) e++;
+          c += `${(qx + col * cs).toFixed(3)} ${(qy - (r + 1) * cs).toFixed(3)} ${((e - col + 1) * cs + 0.02).toFixed(3)} ${(cs + 0.02).toFixed(3)} re\n`;
+          col = e;
+        }
+        c += "f\n";
+        // Text beside it
+        const tx = qx + qs + 10.8, tw = colW - (tx - x0) - pad, mid = yTop - rowH / 2;
+        let y = mid + 52;
+        c += text("Box", tx, y, 14, "F2");
+        const big = Math.min(48, tw / (String(n).length * 0.56));
+        y -= big * 0.95; c += text(n, tx, y, big, "F2");
+        const room = P.get("r" + n) || "Room:";
+        const rs = Math.max(8, Math.min(13, tw / (latin(room).length * 0.56)));
+        let rt = room, cut = room;
+        while (wid(rt, rs) > tw && cut.length > 1) { cut = cut.slice(0, -1); rt = cut + "..."; }
+        y -= 22; c += text(rt, tx, y, rs, "F2");
+        c += `0.75 w ${tx.toFixed(2)} ${(y - 4).toFixed(2)} m ${(tx + tw).toFixed(2)} ${(y - 4).toFixed(2)} l S\n`;
+        y -= 16; c += text("Scan to see", tx, y, 8, "F1");
+        y -= 9.5; c += text("what's inside", tx, y, 8, "F1");
+      });
+      pages.push(c);
+    }
+    // Assemble: 1 catalog, 2 page tree, 3-4 fonts, then a page and its content for each sheet
+    const objs = [], kids = [];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+    objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+    pages.forEach((c, i) => {
+      const p = 5 + i * 2; kids.push(p + " 0 R");
+      objs[p] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${p + 1} 0 R >>`;
+      objs[p + 1] = `<< /Length ${c.length} >>\nstream\n${c}endstream`;
+    });
+    objs[2] = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages.length} >>`;
+    let out = "%PDF-1.4\n", offs = [];
+    for (let i = 1; i < objs.length; i++) { offs[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
+    const xref = out.length;
+    out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join("");
+    out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    const bytes = new Uint8Array(out.length);
+    for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+    return bytes;
+  }
+  async function sharePdf(){
+    if (!nums.length || typeof qrcode !== "function") return;
+    const name = (nums.length === 1 ? "box-" + nums[0] : "boxes-" + nums[0] + "-" + nums[nums.length - 1]) + "-labels.pdf";
+    const file = new File([makePdf()], name, { type: "application/pdf" });
+    if (phone && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Box labels" }); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
 }
 </script>
 </body>
