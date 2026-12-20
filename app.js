@@ -23,7 +23,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes" };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", hol:"", gopen:null, gstat:null, ggrp:"All" };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -71,6 +71,7 @@ function showLogin(){ if (chan) { sb.removeChannel(chan); chan = null; } $("app"
 let started = false;
 async function start(session){
   if (started) return; started = true;
+  S.me = String(session.user.email || "").toLowerCase();
   $("login").hidden = true; $("app").hidden = false;
   status("Loading…");
   const me = await run(sb.from("members").select("email"));
@@ -95,6 +96,10 @@ async function loadAll(){
   const bx = await sb.from("boxes").select("*").order("num");
   S.boxesMissing = !!bx.error; S.boxes = bx.data || [];
   if (bx.error) console.warn(bx.error);
+  // Holidays too. The database leaves out any gift that is a surprise for whoever is signed in.
+  const [gf, mb] = await Promise.all([sb.from("gifts").select("*"), sb.from("members").select("*")]);
+  S.giftsMissing = !!gf.error; S.gifts = gf.data || []; S.members = mb.data || [];
+  if (gf.error) console.warn(gf.error);
   status(""); renderAll(); takeJump();
 }
 
@@ -102,7 +107,7 @@ async function loadAll(){
 function showView(v){
   S.view = v;
   for (const x of $("tabs").children) x.setAttribute("aria-pressed", x.dataset.v === v);
-  for (const k of ["board","inbox","lists","reno"]) $("v-"+k).hidden = k !== v;
+  for (const k of ["board","inbox","lists","reno","gifts"]) $("v-"+k).hidden = k !== v;
   scrollTo(0,0);
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showView(b.dataset.v); });
@@ -110,7 +115,7 @@ $("tabs").addEventListener("click", e => { const b = e.target.closest("button");
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts();
 }
 
 // ---------- big dates ----------
@@ -861,13 +866,191 @@ function printLabels(nums){
   const range = nums.length > 1 && nums.every((n, i) => n === nums[0] + i) ? nums[0] + "-" + nums[nums.length - 1] : nums.join(",");
   const p = new URLSearchParams({ b: boxUrl("").replace(/#box=$/, ""), n: range });
   for (const n of nums) { const b = S.boxes.find(x => x.num === n); if (b && b.room) p.set("r" + n, b.room); }
-  const w = window.open("labels.html?v=12#" + p.toString(), "_blank");
+  const w = window.open("labels.html?v=13#" + p.toString(), "_blank");
   if (!w) status("Your browser blocked the label page. Allow pop-ups for this app and try again.");
 }
 $("lbgo").addEventListener("click", () => {
   const a = Math.max(1, parseInt($("lbf").value, 10) || 1), z = Math.max(a, parseInt($("lbt").value, 10) || a);
   if (z - a > 299) { status("Print up to 300 labels at a time."); return; }
   status(""); printLabels(Array.from({ length: z - a + 1 }, (_, i) => a + i));
+});
+
+// ---------- holidays: gift lists ----------
+// A gift can be a surprise: hidden_from lists the members who must not see it, and the database's
+// rules leave it out of everything they load. So nothing here has to hide it; it's simply never sent.
+const GSTAT = [["idea","Idea"],["watching","Watching price"],["bought","Bought"],["shipped","Shipped"],["arrived","Arrived"],["wrapped","Wrapped"],["given","Given"]];
+const GBOUGHT = new Set(["bought","shipped","arrived","wrapped","given"]);
+const GGROUPS = ["Family","Friends","Colleagues","Direct reports"];
+const CARRIER = { USPS:"https://tools.usps.com/go/TrackConfirmAction?tLabels=", UPS:"https://www.ups.com/track?tracknum=", FedEx:"https://www.fedex.com/fedextrack/?trknbr=", DHL:"https://www.dhl.com/us-en/home/tracking/tracking-express.html?submit=1&tracking-id=", Amazon:"https://www.amazon.com/gp/your-account/order-history", Other:"" };
+const gcolor = k => ({idea:"#9aa6a0",watching:"#c9a227",bought:"#2f6fb0",shipped:"#7a5bb5",arrived:"#1e8a6e",wrapped:"#b3243b",given:"#5f6675"}[k] || "#9aa6a0");
+const glabel = k => (GSTAT.find(x => x[0] === k) || GSTAT[0])[1];
+const gcost = g => num(g.paid) ?? num(g.est) ?? 0;
+const usd = n => "$" + Math.round(n || 0).toLocaleString();
+const others = () => S.members.filter(m => String(m.email).toLowerCase() !== S.me);
+const mname = m => m.name || String(m.email).split("@")[0];
+const myName = () => { const m = S.members.find(x => String(x.email).toLowerCase() === S.me); return m && m.name; };
+function hiddenLabel(g){
+  const h = (g.hidden_from || []).map(e => S.members.find(m => String(m.email).toLowerCase() === e)).filter(Boolean).map(mname);
+  return h.length ? "Secret from " + h.join(" and ") : (g.hidden_from || []).length ? "Secret" : "";
+}
+function holidays(){
+  const l = [...new Set(S.gifts.map(g => g.holiday))];
+  if (S.hol && !l.includes(S.hol)) l.push(S.hol);
+  // Newest year first, then by name.
+  return l.sort((a, b) => (b.match(/\d{4}/)?.[0] || "").localeCompare(a.match(/\d{4}/)?.[0] || "") || a.localeCompare(b));
+}
+function giftRow(g){
+  const open = S.gopen === g.id, secret = hiddenLabel(g);
+  const tags = [`<span>${esc(glabel(g.status))}</span>`];
+  if (g.shop) tags.push(`<span>${esc(g.shop)}</span>`);
+  if (g.tracking) tags.push(`<span>Tracking ${esc(g.carrier || "")}</span>`);
+  if (g.eta && days(g.eta) >= 0 && !["arrived","wrapped","given"].includes(g.status)) tags.push(`<span>Arrives ${esc(fmt(g.eta))}</span>`);
+  if ((g.receipts || []).length) tags.push(`<span>${g.receipts.length} receipt${g.receipts.length > 1 ? "s" : ""}</span>`);
+  if (secret) tags.push(`<span class="gfsec">🔒 ${esc(secret)}</span>`);
+  const link = fixUrl(g.link);
+  const track = CARRIER[g.carrier] && (g.tracking || g.carrier === "Amazon") ? CARRIER[g.carrier] + (g.carrier === "Amazon" ? "" : encodeURIComponent(g.tracking)) : "";
+  const mine = others().map(m => String(m.email).toLowerCase());
+  return `<li class="gf${open ? " open" : ""}" data-id="${esc(g.id)}" style="--c:${gcolor(g.status)}">
+<button type="button" class="gfhd" aria-expanded="${open}"><i class="sdot"></i><span><b>${esc(g.gift || "Untitled gift")}</b><span class="meta">${tags.join("")}</span></span><span class="gfp">${esc(usd(gcost(g)))}<small>${num(g.paid) !== null ? "paid" : "est."}</small></span></button>
+${!open && link ? `<a class="gflink" href="${esc(link)}" target="_blank" rel="noopener">View item ↗</a>` : ""}
+${open ? `<div class="edit">
+<label>Gift<input data-g="gift" value="${esc(g.gift)}"></label>
+<label>Status<select data-g="status">${GSTAT.map(([k, l]) => `<option value="${k}"${k === g.status ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+<div class="g"><label>For<input data-g="person" value="${esc(g.person)}" list="gfpeople"></label>
+<label>Group<select data-g="grp">${opts([...new Set([...GGROUPS, g.grp])], g.grp)}</select></label></div>
+<div class="g3"><label>Estimate<input data-g="est" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(g.est ?? "")}"></label>
+<label>Budget<input data-g="budget" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(g.budget ?? "")}"></label>
+<label>Paid<input data-g="paid" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(g.paid ?? "")}"></label></div>
+<label>Item link<input data-g="link" type="url" inputmode="url" placeholder="https://…" value="${esc(g.link || "")}"></label>
+${link ? `<a class="gflink" href="${esc(link)}" target="_blank" rel="noopener">Open link ↗</a>` : ""}
+<div class="g"><label>Bought from<input data-g="shop" value="${esc(g.shop || "")}"></label>
+<label>Order number<input data-g="order_no" value="${esc(g.order_no || "")}"></label>
+<label>Carrier<select data-g="carrier"><option value="">Choose…</option>${Object.keys(CARRIER).map(k => `<option${k === g.carrier ? " selected" : ""}>${k}</option>`).join("")}</select></label>
+<label>Tracking number<input data-g="tracking" value="${esc(g.tracking || "")}"></label>
+<label>Expected delivery<input data-g="eta" type="date" value="${esc(g.eta || "")}"></label></div>
+${track ? `<a class="gflink" href="${esc(track)}" target="_blank" rel="noopener">Track with ${esc(g.carrier)} ↗</a>` : ""}
+<label>Notes<textarea data-g="notes" rows="3">${esc(g.notes || "")}</textarea></label>
+<div class="attbox"><span class="lbl">Receipts</span>${(g.receipts || []).length ? `<ul class="atts">${g.receipts.map((r, i) => `<li><a data-gpath="${esc(r.path)}" target="_blank" rel="noopener">📎 ${esc(r.name || "Receipt")}</a><button type="button" class="att-x gf-rx" data-i="${i}" aria-label="Remove ${esc(r.name || "receipt")}">×</button></li>`).join("")}</ul>` : ""}
+<div class="attadd"><label class="file">Add receipt<input type="file" class="gf-f" accept="image/*,application/pdf" multiple></label></div></div>
+${mine.length ? `<div class="gfsecret">${others().map(m => { const e = String(m.email).toLowerCase(); return `<label class="chk"><input type="checkbox" class="gf-hide" value="${esc(e)}"${(g.hidden_from || []).includes(e) ? " checked" : ""}> 🔒 Keep secret from ${esc(mname(m))}</label>`; }).join("")}</div>` : ""}
+<div class="acts"><button type="button" class="gf-del">Delete</button><button type="button" class="gf-cls">Close</button></div></div>` : ""}
+</li>`;
+}
+function renderGifts(){
+  $("gfsetup").hidden = !S.giftsMissing; $("gfmain").hidden = S.giftsMissing;
+  if (S.giftsMissing) { $("gfhol").innerHTML = ""; return; }
+  const hs = holidays();
+  if (!S.hol || !hs.includes(S.hol)) S.hol = hs[0] || "Christmas " + new Date().getFullYear();
+  $("gfhol").innerHTML = [...new Set([...hs, S.hol])].map(h => `<button type="button" data-h="${esc(h)}" aria-pressed="${h === S.hol}">${esc(h)}</button>`).join("") + `<button type="button" id="gfnew">+ Holiday</button>`;
+  const all = S.gifts.filter(g => g.holiday === S.hol);
+  const people = [...new Set(all.map(g => g.person))];
+  $("gfpeople").innerHTML = [...new Set([...people, ...S.gifts.map(g => g.person), ...S.members.map(m => m.name).filter(Boolean)])].map(p => `<option value="${esc(p)}">`).join("");
+  $("gfgr").innerHTML = opts(GGROUPS, $("gfgr").value || "Family");
+  renderSecretAdd();
+  const budget = all.reduce((s, g) => s + (num(g.budget) || 0), 0), planned = all.reduce((s, g) => s + gcost(g), 0);
+  const spent = all.filter(g => GBOUGHT.has(g.status)).reduce((s, g) => s + gcost(g), 0), bought = all.filter(g => GBOUGHT.has(g.status)).length;
+  $("gfsum").innerHTML = all.length ? `<div><b>${esc(usd(spent))}</b><span>Spent</span></div><div><b>${esc(usd(planned))}</b><span>Planned</span></div>${budget ? `<div><b>${esc(usd(budget))}</b><span>Budget</span></div>` : ""}<div><b>${bought}/${all.length}</b><span>Bought, for ${people.length} ${people.length === 1 ? "person" : "people"}</span></div>` : "";
+  $("gfstat").innerHTML = all.length ? GSTAT.map(([k, l]) => { const n = all.filter(g => g.status === k).length; return n ? `<button type="button" data-s="${k}" aria-pressed="${S.gstat === k}" style="--c:${gcolor(k)}">${l} ${n}</button>` : ""; }).join("") : "";
+  const groups = [...new Set([...GGROUPS, ...all.map(g => g.grp)])].filter(x => all.some(g => g.grp === x));
+  if (S.ggrp !== "All" && !groups.includes(S.ggrp)) S.ggrp = "All";
+  $("gfgrp").innerHTML = groups.length > 1 ? ["All", ...groups].map(x => `<button type="button" data-gr="${esc(x)}" aria-pressed="${x === S.ggrp}">${x === "All" ? "All groups" : esc(x)}</button>`).join("") : "";
+  const vis = all.filter(g => (S.ggrp === "All" || g.grp === S.ggrp) && (!S.gstat || g.status === S.gstat || g.id === S.gopen));
+  const sort = (a, b) => (num(a.sort) ?? 1e9) - (num(b.sort) ?? 1e9) || String(a.created_at).localeCompare(String(b.created_at));
+  let h = "";
+  for (const gr of groups) {
+    const inG = vis.filter(g => g.grp === gr).sort(sort); if (!inG.length) continue;
+    h += `<h3 class="gfgt">${esc(gr)}</h3>`;
+    for (const p of [...new Set(inG.map(g => g.person))]) {
+      const items = inG.filter(g => g.person === p), every = all.filter(g => g.person === p);
+      const pb = every.reduce((s, g) => s + (num(g.budget) || 0), 0), pp = every.reduce((s, g) => s + gcost(g), 0);
+      const secret = items.every(g => (g.hidden_from || []).length);
+      h += `<section class="gfperson${secret ? " sec" : ""}"><div class="gfph"><b>${esc(p)}</b>${secret ? `<span class="gfsec">🔒 Surprise</span>` : ""}<span class="${pb && pp > pb ? "late" : ""}">${pb ? `${esc(usd(pp))} of ${esc(usd(pb))}` : esc(usd(pp))}</span></div>
+<ul>${items.map(giftRow).join("")}</ul><button type="button" class="gfmore" data-p="${esc(p)}" data-gr="${esc(gr)}">+ Another gift for ${esc(p)}</button></section>`;
+    }
+  }
+  $("gflist").innerHTML = h || `<p class="empty">${all.length ? "No gifts match this filter." : `No gifts for ${esc(S.hol)} yet. Add the first one above.`}</p>`;
+  for (const a of $("gflist").querySelectorAll("a[data-gpath]")) giftSigned(a.dataset.gpath).then(u => { if (u.startsWith("https://")) a.href = u; });
+}
+// "Keep secret from …" on the add form. It turns itself on when the gift is for that person.
+function renderSecretAdd(auto){
+  const o = others(), who = auto ? $("gfp").value.trim().toLowerCase() : "";
+  const prev = new Set([...$("gfsecret").querySelectorAll("input:checked")].map(x => x.value));
+  $("gfsecret").innerHTML = o.map(m => { const e = String(m.email).toLowerCase(), auto = m.name && m.name.toLowerCase() === who;
+    return `<label class="chk"><input type="checkbox" value="${esc(e)}"${auto || prev.has(e) ? " checked" : ""}> 🔒 Keep secret from ${esc(mname(m))}</label>`; }).join("");
+}
+$("gfp").addEventListener("input", () => renderSecretAdd(true));
+async function giftSigned(path){
+  const k = "g:" + path, c = urlCache[k]; if (c && c.exp > Date.now()) return c.u;
+  const { data } = await sb.storage.from("gifts").createSignedUrl(path, 3600);
+  const u = data?.signedUrl || ""; if (u) urlCache[k] = { u, exp: Date.now() + 50 * 60e3 };
+  return u;
+}
+async function updGift(id, patch){
+  const g = S.gifts.find(x => x.id === id); if (!g) return;
+  Object.assign(g, patch); renderAll();
+  await run(sb.from("gifts").update(patch).eq("id", id));
+}
+$("gfadd").addEventListener("submit", async e => {
+  e.preventDefault();
+  const person = $("gfp").value.trim(); if (!person) return;
+  const hidden_from = [...$("gfsecret").querySelectorAll("input:checked")].map(x => x.value);
+  const row = { holiday: S.hol, person, gift: $("gfg").value.trim(), grp: $("gfgr").value, est: num($("gfe").value), hidden_from, sort: Date.now() / 1e6 };
+  $("gfg").value = ""; $("gfe").value = ""; $("gfg").focus();
+  const r = await run(sb.from("gifts").insert(row));
+  if (r) toast(hidden_from.length ? `Added. ${others().filter(m => hidden_from.includes(String(m.email).toLowerCase())).map(mname).join(" and ")} won't see it.` : "Gift added");
+  loadAll();
+});
+$("gfhol").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "gfnew") { const v = prompt("Name the holiday, e.g. Diwali 2027", ""); if (!v || !v.trim()) return; S.hol = v.trim().slice(0, 40); }
+  else S.hol = b.dataset.h;
+  S.gopen = null; S.gstat = null; renderGifts();
+});
+$("gfstat").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.gstat = S.gstat === b.dataset.s ? null : b.dataset.s; renderGifts(); } });
+$("gfgrp").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.ggrp = b.dataset.gr; renderGifts(); } });
+$("gflist").addEventListener("click", async e => {
+  const more = e.target.closest(".gfmore");
+  if (more) { $("gfp").value = more.dataset.p; $("gfgr").value = more.dataset.gr; renderSecretAdd(true); $("gfadd").scrollIntoView({ block:"center", behavior:"smooth" }); $("gfg").focus(); return; }
+  const li = e.target.closest(".gf"); if (!li) return; const id = li.dataset.id, g = S.gifts.find(x => x.id === id); if (!g) return;
+  if (e.target.closest(".gfhd")) { S.gopen = S.gopen === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".gf-cls")) { S.gopen = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".gf-del")) {
+    if (!confirm(`Delete "${g.gift || "this gift"}"?`)) return;
+    S.gopen = null; document.activeElement?.blur(); S.gifts = S.gifts.filter(x => x.id !== id); renderAll();
+    await run(sb.from("gifts").delete().eq("id", id));
+    toast("Deleted " + (g.gift || "gift"), () => run(sb.from("gifts").insert(g)).then(loadAll));
+  } else if (e.target.closest(".gf-rx")) {
+    const i = Number(e.target.closest(".gf-rx").dataset.i), r = (g.receipts || [])[i]; if (!r) return;
+    if (!confirm(`Remove ${r.name || "this receipt"}?`)) return;
+    document.activeElement?.blur();
+    await updGift(id, { receipts: g.receipts.filter((_, k) => k !== i) });
+    if (r.path) await sb.storage.from("gifts").remove([r.path]);
+  }
+});
+$("gflist").addEventListener("change", async e => {
+  const li = e.target.closest(".gf"); if (!li) return; const id = li.dataset.id, g = S.gifts.find(x => x.id === id); if (!g) return;
+  if (e.target.classList.contains("gf-hide")) {
+    const set = new Set(g.hidden_from || []); e.target.checked ? set.add(e.target.value) : set.delete(e.target.value);
+    await updGift(id, { hidden_from: [...set] });
+  } else if (e.target.classList.contains("gf-f")) {
+    const files = [...e.target.files]; if (!files.length) return;
+    status("Uploading…"); const list = [];
+    for (const f of files) {
+      const ext = (f.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+      const path = id + "/" + crypto.randomUUID() + "." + ext;
+      const { error } = await sb.storage.from("gifts").upload(path, f, { contentType: f.type || "application/octet-stream" });
+      if (error) fail(error); else list.push({ name: f.name || "Receipt", path, at: new Date().toISOString() });
+    }
+    status(""); document.activeElement?.blur();
+    if (list.length) await updGift(id, { receipts: [...(g.receipts || []), ...list] });
+  } else if (e.target.dataset.g) {
+    const f = e.target.dataset.g; let v = e.target.value;
+    if ((f === "person") && !v.trim()) return;
+    if (["est","budget","paid"].includes(f)) v = num(v);
+    if (f === "eta" && !v) v = null;
+    if (f === "link") v = fixUrl(v) || "";
+    updGift(id, { [f]: v });
+  }
 });
 
 // ---------- offline shell ----------

@@ -31,11 +31,15 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
 - **Reno:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
 - **Boxes** (in the house tab, next to Purchase and Bids): one card per storage box with its number, room, where it's kept, what's inside (one item per line) and photos. Search "baby monitor" to find the box it's in. Print QR labels from the bottom of Boxes (6 per page, fits Avery 5164/8164 label sheets; print at 100%), stick one on each box, and scan it with your phone camera to open that box. Tick "Unpacked" once a box is emptied. To fill a box quickly: tap **Add item photos** and snap each item, then type or tap 🎤 to say its name; or tap **Say items** and list things out loud, saying "next" between them. Photos are shrunk before upload so they fit in Supabase's free storage. **All items** lists everything across every box, A to Z, with photos.
+- **Holidays:** one gift list per holiday (tap **+ Holiday** to start a new one, e.g. Diwali). Add who a gift is for, the idea and a rough price; tap a gift to fill in status, what you paid, order and tracking numbers, notes and receipts. Tick **🔒 Keep secret from …** and that gift is hidden from that person everywhere in the app: the database never sends it to their phone, so totals and counts leave it out too. It turns on by itself when you add a gift for the other person. Note that whoever owns the Supabase account can still see every gift in Supabase's Table Editor.
 - **Big dates:** tap "+ Big date" in the yellow header.
 - **Tab name:** the house tab is called "New house" until you tap "Rename this tab" at the bottom of it. The name is saved in your database, not on GitHub.
 
 ## Adding Boxes to an existing install
 In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Storage boxes` near the end of `schema.sql`, and click **Run**. Only run that block, not the whole file again.
+
+## Adding Holidays to an existing install
+In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Holidays` at the end of `schema.sql`, and click **Run**. Only run that block. Then set each person's first name in **Table Editor > members** (the new `name` column), so the app can say "Keep secret from …".
 
 ## Adding someone else
 Add their email to the `members` table in Supabase (Table Editor > members > Insert row).
