@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Box labels</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Opened from the Boxes tab as its own page, because phones (an iPhone home-screen app above all) won't print from inside the app. */
+*{box-sizing:border-box}
+body{margin:0;font-family:Figtree,system-ui,sans-serif;color:#000}
+.bar{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;background:#f4b43c}
+.bar button{font:inherit;font-weight:700;font-size:17px;min-height:44px;padding:0 22px;border:0;border-radius:10px;background:#1d1d1f;color:#fff;cursor:pointer}
+.bar p{margin:0;font-size:14px;line-height:1.35;flex:1 1 260px}
+#msg{padding:24px 16px;font-size:16px}
+@media screen{
+  body{background:#e9e9ec}
+  #sheets{padding:16px 0}
+  .sheet{background:#fff;margin:0 auto 16px;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+}
+@media print{
+  @page{size:letter;margin:0}
+  .bar,#msg{display:none}
+  .sheet{zoom:1!important}
+}
+/* QR label sheets: 6 per US letter page, 4in x 3.33in each (Avery 5164 / 8164 layout) */
+.sheet{width:8.5in;height:11in;padding:0.5in 0.156in 0;display:grid;grid-template-columns:4in 4in;grid-auto-rows:3.333in;column-gap:0.188in;break-after:page;page-break-after:always;overflow:hidden}
+.sheet:last-child{break-after:auto;page-break-after:auto}
+.lab{display:grid;grid-template-columns:2.1in minmax(0,1fr);gap:0.15in;align-items:center;padding:0.25in;overflow:hidden}
+.lab .qr svg{width:2.1in;height:2.1in;display:block}
+.lt{display:grid;line-height:1.1}
+.lt small{font-size:14pt;font-weight:600}
+.lt b{font-size:48pt;font-weight:800;line-height:1}
+.lr{font-size:13pt;font-weight:600;margin-top:6pt;border-bottom:1px solid #000;padding-bottom:2pt;min-height:1.4em;overflow-wrap:anywhere}
+.lh{font-size:8pt;margin-top:6pt}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button type="button" id="go">Print</button>
+  <p>Print at 100% (actual size), on letter paper or Avery 5164/8164 sheets. On iPhone, if nothing happens, tap the Share button and choose Print.</p>
+</div>
+<div id="msg" hidden></div>
+<div id="sheets"></div>
+
+<script src="qrcode.js?v=12"></script>
+<script>
+{
+  // Address: labels.html#b=<app address>&n=1-6  or  &n=3,7,12 . Optional room names: &r3=Kitchen
+  const P = new URLSearchParams(location.hash.slice(1));
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const base = P.get("b") || location.href.split("#")[0].replace(/labels\.html.*$/, "");
+  const nums = [];
+  for (const part of (P.get("n") || "").split(",")) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) continue;
+    const a = +m[1], z = Math.min(m[2] ? +m[2] : a, a + 299);
+    for (let i = a; i <= z && nums.length < 300; i++) nums.push(i);
+  }
+  const msg = t => { const el = document.getElementById("msg"); el.textContent = t; el.hidden = false; };
+
+  if (typeof qrcode !== "function") msg("The label maker didn't load. Check your connection and reload this page.");
+  else if (!nums.length) msg("No box numbers were given. Go back to Boxes and tap Print labels.");
+  else {
+    const lab = n => {
+      const q = qrcode(0, "M"); q.addData(base + "#box=" + n); q.make();
+      const room = P.get("r" + n);
+      return `<div class="lab"><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>
+<div class="lt"><small>Box</small><b>${n}</b><span class="lr">${room ? esc(room) : "Room:"}</span><span class="lh">Scan to see what's inside</span></div></div>`;
+    };
+    const pages = [];
+    for (let i = 0; i < nums.length; i += 6) pages.push(`<div class="sheet">${nums.slice(i, i + 6).map(lab).join("")}</div>`);
+    document.getElementById("sheets").innerHTML = pages.join("");
+    document.title = nums.length === 1 ? "Box " + nums[0] + " label" : "Box labels " + nums[0] + "–" + nums[nums.length - 1];
+  }
+
+  // Shrink the on-screen preview to fit a phone. Printing always uses the real size.
+  const fit = () => { const z = Math.min(1, (innerWidth - 16) / 816); document.querySelectorAll(".sheet").forEach(s => s.style.zoom = z); };
+  fit(); addEventListener("resize", fit);
+  addEventListener("beforeprint", () => document.querySelectorAll(".sheet").forEach(s => s.style.zoom = 1));
+  addEventListener("afterprint", fit);
+
+  const doPrint = () => { try { print(); } catch (e) { msg("Your browser can't print from here. Use its Share or menu button and choose Print."); } };
+  document.getElementById("go").addEventListener("click", doPrint);
+  if (nums.length) setTimeout(doPrint, 400);
+}
+</script>
+</body>
+</html>

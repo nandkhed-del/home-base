@@ -855,21 +855,14 @@ for (const root of [$("boxes"), $("boxes2")]) {
 }
 
 // ---------- QR labels ----------
+// Labels open on their own page (labels.html) and print from there. Phones, and an iPhone home-screen app
+// in particular, won't print from inside the app, so printing in place did nothing for them.
 function printLabels(nums){
-  if (typeof qrcode !== "function") { status("The label maker didn't load. Check your connection and try again."); return; }
-  const lab = n => {
-    const b = S.boxes.find(x => x.num === n);
-    const q = qrcode(0, "M"); q.addData(boxUrl(n)); q.make();
-    return `<div class="lab"><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>
-<div class="lt"><small>Box</small><b>${esc(n)}</b><span class="lr">${b && b.room ? esc(b.room) : "Room:"}</span><span class="lh">Scan to see what's inside</span></div></div>`;
-  };
-  const pages = [];
-  for (let i = 0; i < nums.length; i += 6) pages.push(`<div class="sheet">${nums.slice(i, i + 6).map(lab).join("")}</div>`);
-  $("labels").innerHTML = pages.join("");
-  document.body.classList.add("printing"); $("labels").hidden = false;
-  const done = () => { document.body.classList.remove("printing"); $("labels").hidden = true; removeEventListener("afterprint", done); };
-  addEventListener("afterprint", done);
-  setTimeout(() => print(), 50);
+  const range = nums.length > 1 && nums.every((n, i) => n === nums[0] + i) ? nums[0] + "-" + nums[nums.length - 1] : nums.join(",");
+  const p = new URLSearchParams({ b: boxUrl("").replace(/#box=$/, ""), n: range });
+  for (const n of nums) { const b = S.boxes.find(x => x.num === n); if (b && b.room) p.set("r" + n, b.room); }
+  const w = window.open("labels.html?v=12#" + p.toString(), "_blank");
+  if (!w) status("Your browser blocked the label page. Allow pop-ups for this app and try again.");
 }
 $("lbgo").addEventListener("click", () => {
   const a = Math.max(1, parseInt($("lbf").value, 10) || 1), z = Math.max(a, parseInt($("lbt").value, 10) || a);
