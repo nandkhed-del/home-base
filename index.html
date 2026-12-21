@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -34,7 +34,7 @@
 
 <section id="app" hidden>
   <header>
-    <div class="top"><h1>Home base</h1><button id="out" class="ghost">Sign out</button></div>
+    <div class="top"><h1>Home base</h1><div class="topb"><button type="button" id="sopen" class="ghost sbtn" aria-label="Search Home base" aria-haspopup="dialog">🔍<span class="sbt"> Search</span></button><button id="out" class="ghost">Sign out</button></div></div>
     <div class="dates" id="dates"></div>
     <form id="df" hidden>
       <input id="dl" placeholder="e.g. Move-in day" aria-label="Date name" required>
@@ -210,10 +210,19 @@
   </nav>
 </section>
 
+<div id="srch" class="srch" role="dialog" aria-modal="true" aria-label="Search Home base" hidden>
+  <div class="sbar">
+    <input id="sq" type="search" placeholder="Search everything" aria-label="Search everything" autocomplete="off" enterkeyhint="search">
+    <button type="button" id="sclose" class="sec">Close</button>
+  </div>
+  <p id="sqsum" class="hint" aria-live="polite"></p>
+  <div id="sres"></div>
+</div>
+
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=15"></script>
+<script src="config.js?v=16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

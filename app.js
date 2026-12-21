@@ -116,6 +116,7 @@ function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
   renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts();
+  if (!$("srch").hidden) renderSearch();
 }
 
 // ---------- big dates ----------
@@ -1318,6 +1319,105 @@ $("gfimp").addEventListener("change", async e => {
   status("");
   toast(`Added ${added} receipt${added === 1 ? "" : "s"}` + (skipped ? `, ${skipped} already there` : "") + (unknown ? `, ${unknown} didn't match a gift you can see` : "") + ".");
   loadAll();
+});
+
+// ---------- search everything ----------
+// Looks through what's already loaded on this phone, so it only ever finds what the database let this person see
+// (surprise gifts and hidden holidays never reach the other person's phone, so they can't turn up here either).
+S.sq = "";
+const lineHit = (text, ws) => String(text || "").split("\n").map(x => x.replace(/^[#\-*\s]+/, "").trim()).filter(x => x && ws.some(w => x.toLowerCase().includes(w)));
+const has = (parts, ws) => { const hay = parts.filter(x => x !== null && x !== undefined).join("\n").toLowerCase(); return ws.every(w => hay.includes(w)); };
+const clip = (text, ws, n = 140) => {
+  const t = String(text || "").replace(/\s+/g, " ").trim(), lo = t.toLowerCase();
+  const at = Math.min(...ws.map(w => lo.indexOf(w)).filter(i => i >= 0), Infinity);
+  if (t.length <= n || at === Infinity || at < n - 40) return t.length > n ? t.slice(0, n) + "…" : t;
+  const from = Math.max(0, at - 40); return "…" + t.slice(from, from + n) + (from + n < t.length ? "…" : "");
+};
+function searchAll(q){
+  const ws = words(q); if (!ws.length) return [];
+  const out = [], add = (sec, list) => { if (list.length) out.push([sec, list]); };
+  const tdesc = t => [t.area, t.owner === "Both" ? "Both of you" : t.owner, t.due && (t.done ? "" : days(t.due) < 0 ? "Overdue, " : "Due ") + fmt(t.due), t.done && "Done"].filter(Boolean).join(" · ");
+  const tparts = t => [t.title, t.notes, t.area, t.owner, t.checklist, ...atts(t).map(a => a.name || a.url || "")];
+  const tsort = (a, b) => (a.done - b.done) || (a.due || "9999").localeCompare(b.due || "9999");
+  add("To-dos", S.tasks.filter(t => !t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:tdesc(t), x:t.notes && clip(t.notes, ws), done:t.done })));
+  add("Checklists", S.tasks.filter(t => t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:t.checklist + (t.done ? " · Done" : ""), x:t.notes && clip(t.notes, ws), done:t.done })));
+  add("Big dates", S.dates.filter(d => has([d.label], ws)).map(d => ({ k:"date", id:d.id, t:d.label, d:fmt(d.date) })));
+  add("Inbox", S.inbox.filter(i => has([i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
+  const house = $("renotab").textContent;
+  const docHits = [];
+  for (const [id, view, name] of [["purchase", "purchase", "Purchase notes"], ["reno-package", "package", "Bid package"]]) {
+    const doc = S.docs.find(d => d.id === id); if (!doc) continue;
+    const ls = lineHit(doc.body, ws);
+    if (has([doc.title, doc.body], ws)) docHits.push({ k:"reno", id:view, t:doc.title || name, d:house + " · " + name, x:clip(ls.find(l => ws.every(w => l.toLowerCase().includes(w))) || ls[0] || "", ws) });
+  }
+  for (const l of S.links) if (has([l.title, l.grp], ws)) docHits.push({ k:"reno", id:"purchase", t:l.title, d:house + " · Documents · " + (l.grp || "Purchase and offer") });
+  add(house + ": notes and documents", docHits);
+  add("Contractors", S.bids.filter(b => has([b.contractor, b.contact, b.notes, b.status], ws)).map(b => ({ k:"bid", id:b.id, t:b.contractor, d:b.status, x:b.notes && clip(b.notes, ws) })));
+  const only = /^\s*(box\s*|#)?(\d+)\s*$/i.exec(q);
+  add("Boxes", S.boxes.filter(b => only ? b.num === Number(only[2]) : hit(b, ws)).map(b => {
+    const its = allItems(b).map(x => x.name), m = its.filter(x => ws.some(w => x.toLowerCase().includes(w)));
+    return { k:"box", id:b.id, t:"Box " + b.num + (b.room ? " · " + b.room : ""), d:[b.spot, b.unpacked && "Unpacked"].filter(Boolean).join(" · "), x:(m.length ? m : its).slice(0, 8).join(", ") };
+  }));
+  const holiday = [];
+  for (const o of S.occs) {
+    if (has([o.name], ws)) holiday.push({ k:"oc", id:o.id, t:ocIcon(o) + " " + o.name, d:whenText(o) });
+    if (o.kind === "family") for (const e of ocEntries(o)) if (has([e.who, e.kind], ws)) holiday.push({ k:"oc", id:o.id, t:(e.kind === "anniversary" ? "💍 " : "🎂 ") + e.who, d:o.name + " · " + fmt(e.next) });
+  }
+  add("Holidays", holiday);
+  add("Gifts", S.gifts.filter(g => has([g.gift, g.person, g.grp, g.shop, g.notes, g.order_no, g.holiday, ...(g.receipts || []).map(r => r.name)], ws))
+    .sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).map(g => {
+      const o = S.occs.find(x => x.id === g.occasion_id);
+      return { k:"gift", id:g.id, t:g.gift || "Untitled gift", d:["For " + g.person, (o ? o.name : g.holiday) + (g.year ? " " + g.year : ""), glabel(g.status)].join(" · "), x:g.notes && clip(g.notes, ws) };
+    }));
+  return out;
+}
+function renderSearch(){
+  const q = S.sq.trim(), ws = words(q), res = searchAll(q), n = res.reduce((s, [, l]) => s + l.length, 0);
+  $("sqsum").textContent = !q ? "" : n ? `${n} match${n === 1 ? "" : "es"}` : `Nothing in Home base matches "${q}".`;
+  $("sres").innerHTML = !q ? `<p class="hint">Search to-dos, checklists, the inbox, big dates, house notes and documents, contractors, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
+    `<li><button type="button" class="sr${r.done ? " done" : ""}" data-k="${esc(r.k)}" data-id="${esc(r.id)}"><b>${mark(r.t, ws)}</b>${r.d ? `<span class="srd">${mark(r.d, ws)}</span>` : ""}${r.x ? `<span class="srx">${mark(r.x, ws)}</span>` : ""}</button></li>`).join("")}</ul>${list.length > 25 ? `<p class="hint">and ${list.length - 25} more. Add another word to narrow it down.</p>` : ""}</section>`).join("");
+}
+function openSearch(){ $("srch").hidden = false; document.body.classList.add("sopen"); $("sq").value = S.sq; renderSearch(); $("sq").focus(); $("sq").select(); }
+function closeSearch(){ $("srch").hidden = true; document.body.classList.remove("sopen"); }
+const flash = el => { if (!el) return; el.scrollIntoView({ block:"center", inline:"center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); };
+const q1 = sel => document.querySelector(sel);
+function goTo(k, id){
+  closeSearch(); document.activeElement?.blur();
+  if (k === "task") {
+    const t = S.tasks.find(x => x.id === id); if (!t) return;
+    showView(t.checklist ? "lists" : "board");
+    if (!t.checklist) { S.who = "All"; S.area = "All"; chips(); if (t.done) $("c3").closest("details").open = true; }
+    S.open = id; renderAll(); flash(q1(`.task[data-id="${CSS.escape(id)}"]`));
+  } else if (k === "date") { showView("board"); scrollTo(0, 0); flash(q1(`.dt [data-id="${CSS.escape(id)}"]`)?.closest(".dt") || q1(`.dt[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "inbox") { showView("inbox"); flash(q1(`.inb[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "reno") { showView("reno"); showR(id); }
+  else if (k === "bid") { showView("reno"); showR("bids"); S.openBid = null; renderAll(); flash(q1(`.bid[data-bid="${CSS.escape(id)}"]`)); }
+  else if (k === "box") {
+    showView("reno"); showR("boxes"); setMode("boxes");
+    const b = S.boxes.find(x => x.id === id); if (!b) return;
+    S.bxq = ""; $("bxq").value = ""; S.bxroom = "All"; S.jump = null; S.openBox = id;
+    if (b.unpacked) $("bxdone").open = true;
+    renderBoxes(); flash(q1(`.box[data-id="${CSS.escape(id)}"]`));
+  } else if (k === "oc") { showView("gifts"); openOc(id); }
+  else if (k === "gift") {
+    const g = S.gifts.find(x => x.id === id); if (!g) return;
+    showView("gifts");
+    if (g.occasion_id && S.occs.some(o => o.id === g.occasion_id)) {
+      openOc(g.occasion_id);
+      const o = S.occs.find(x => x.id === g.occasion_id);
+      if (ocYearly(o) && o.kind !== "family") S.gyear = giftYear(g, o);
+      S.gopen = id; renderGifts(); flash(q1(`.gf[data-id="${CSS.escape(id)}"]`));
+    }
+  }
+}
+$("sopen").addEventListener("click", openSearch);
+$("sclose").addEventListener("click", closeSearch);
+$("sq").addEventListener("input", () => { S.sq = $("sq").value; renderSearch(); });
+$("sres").addEventListener("click", e => { const b = e.target.closest(".sr"); if (b) goTo(b.dataset.k, b.dataset.id); });
+document.addEventListener("keydown", e => {
+  if (!$("srch").hidden && e.key === "Escape") { e.preventDefault(); closeSearch(); $("sopen").focus(); return; }
+  const typing = e.target.closest && e.target.closest("input,textarea,select,[contenteditable]");
+  if (started && $("srch").hidden && ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); openSearch(); }
 });
 
 // ---------- offline shell ----------

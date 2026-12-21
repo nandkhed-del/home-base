@@ -25,6 +25,7 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - Sign in with your email and the code that arrives.
 
 ## Using it
+- **Search:** tap 🔍 at the top (or press / on a computer) to search everything at once: to-dos, checklists, the inbox, big dates, house notes and documents, contractors, what's in each box, holidays and gifts. Tap a result to jump to it. Search only looks at what your own phone was allowed to load, so a surprise gift or hidden birthday never shows up for the person it's hidden from.
 - **Board:** add a to-do with area, who and due date. Or just type it in plain words, like "Inspection Dec 28", "Aditya call lender tomorrow" or "Pay property tax by 4/10": the app pulls out the date, the person and the area, and shows what it understood under the box before you tap Add. Anything you pick yourself in the menus wins. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
 - **Links and files:** tap 📎 Attach when adding a to-do, or open a to-do to add a link or file. When you tick one off, tap "Add link or file" to attach a receipt or confirmation.
 - **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
