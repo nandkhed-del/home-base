@@ -23,7 +23,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -122,16 +122,33 @@ function renderAll(){
 function renderDates(){
   const l = [...S.dates].sort((a,b) => a.date.localeCompare(b.date));
   $("dates").innerHTML = l.map(d => { const n = days(d.date);
-    return `<div class="dt"><b>${n < 0 ? "Past" : n === 0 ? "Today" : n}</b><span>${n > 0 ? (n === 1 ? "day to " : "days to ") : ""}${esc(d.label)}</span><small>${esc(fmt(d.date))}</small><button type="button" class="rm" data-id="${esc(d.id)}" aria-label="Remove ${esc(d.label)}">×</button></div>`;
+    if (S.editDate === d.id) return `<form class="dt edit dt-edit" data-id="${esc(d.id)}"><span>${esc(d.label)}</span><input type="date" value="${esc(d.date)}" aria-label="New date for ${esc(d.label)}" required><div class="row"><button>Save</button><button type="button" class="sec dt-x">Cancel</button></div></form>`;
+    return `<div class="dt"><button type="button" class="dt-go" data-id="${esc(d.id)}" aria-label="Change the date for ${esc(d.label)}"><b>${n < 0 ? "Past" : n === 0 ? "Today" : n}</b><span>${n > 0 ? (n === 1 ? "day to " : "days to ") : ""}${esc(d.label)}</span><small>${esc(fmt(d.date))}</small></button><button type="button" class="rm" data-id="${esc(d.id)}" aria-label="Remove ${esc(d.label)}">×</button></div>`;
   }).join("") + `<button type="button" class="addd" id="addd">+ Big date</button>`;
+}
+async function moveDate(d, date){
+  const was = d.date; if (was === date) return;
+  d.date = date; renderDates();
+  await run(sb.from("dates").update({ date }).eq("id", d.id));
+  toast(`${d.label} moved to ${fmt(date)}`, async () => { d.date = was; renderDates(); await run(sb.from("dates").update({ date: was }).eq("id", d.id)); });
 }
 $("dates").addEventListener("click", async e => {
   if (e.target.closest("#addd")) { $("df").hidden = !$("df").hidden; if (!$("df").hidden) $("dl").focus(); return; }
+  const go = e.target.closest(".dt-go");
+  if (go) { S.editDate = go.dataset.id; renderDates(); $("dates").querySelector(".dt-edit input")?.focus(); return; }
+  if (e.target.closest(".dt-x")) { S.editDate = null; document.activeElement?.blur(); renderAll(); return; }
   const rm = e.target.closest(".rm"); if (!rm) return;
   const d = S.dates.find(x => x.id === rm.dataset.id);
   S.dates = S.dates.filter(x => x.id !== rm.dataset.id); renderDates();
   await run(sb.from("dates").delete().eq("id", rm.dataset.id));
   if (d) toast("Removed " + d.label, () => run(sb.from("dates").insert(d)).then(loadAll));
+});
+$("dates").addEventListener("submit", e => {
+  const f = e.target.closest(".dt-edit"); if (!f) return;
+  e.preventDefault();
+  const d = S.dates.find(x => x.id === f.dataset.id), v = f.querySelector("input").value;
+  S.editDate = null; document.activeElement?.blur();
+  if (d && v) moveDate(d, v); else renderAll();
 });
 $("df").addEventListener("submit", async e => {
   e.preventDefault();
@@ -245,9 +262,94 @@ document.addEventListener("change", e => {
     update(id, { [f]: v });
   }
 });
+
+// ---------- quick add: "BPG inspection Dec 28", "Aditya call lender tomorrow", "close date Feb 5" ----------
+const MON = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+const WDAY = ["sun","mon","tue","wed","thu","fri","sat"];
+const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+const ORD = "(\\d{1,2})(?:st|nd|rd|th)?";
+const LEAD = "(?:\\b(?:due|by|on|for|is|to|now)\\s+)*(?:the\\s+)?";
+const AREA_WORDS = [
+  ["Move", /\b(clos(e|ing)|escrow|inspect\w*|lender|loan|apprais\w*|walk-?through|movers?|moving|title|deposit|realtor|agent)\b/i],
+  ["Renovation", /\b(contractor|construction|permit|reno\w*|demo|plumb\w*|electric\w*|cabinet\w*|tile|paint\w*|flooring)\b/i],
+  ["Baby", /\b(baby|pediatric\w*|ob|ultrasound|crib|hospital bag|diapers?)\b/i],
+  ["Eshaan", /\beshaan\b/i],
+  ["Money & admin", /\b(tax(es)?|bill|insurance|bank|renew\w*|invoice|irs|dmv|passport)\b/i],
+  ["Work handoff", /\b(handoff|leave|ooo)\b/i]
+];
+function future(y, m, d, yearGiven){
+  let dt = new Date(y, m, d);
+  if (dt.getMonth() !== m) return null;
+  if (!yearGiven && days(iso(dt)) < -7) dt = new Date(y + 1, m, d);
+  return iso(dt);
+}
+// Returns { date, rest } with the date words taken out of the text, or null.
+function readDate(text){
+  const now = new Date(), Y = now.getFullYear(), tries = [
+    [new RegExp(LEAD + "(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b", "i"), m => future(+m[1], +m[2]-1, +m[3], true)],
+    [new RegExp(LEAD + "(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?\\b", "i"), m => future(m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : Y, +m[1]-1, +m[2], !!m[3])],
+    [new RegExp(LEAD + MONTH_RE + "\\s+" + ORD + "(?:,?\\s+(\\d{4}))?\\b", "i"), m => future(m[3] ? +m[3] : Y, MON.indexOf(m[1].slice(0,3).toLowerCase()), +m[2], !!m[3])],
+    [new RegExp(LEAD + ORD + "\\s+(?:of\\s+)?" + MONTH_RE + "(?:,?\\s+(\\d{4}))?\\b", "i"), m => future(m[3] ? +m[3] : Y, MON.indexOf(m[2].slice(0,3).toLowerCase()), +m[1], !!m[3])],
+    [new RegExp(LEAD + "\\b(today|tonight)\\b", "i"), () => today()],
+    [new RegExp(LEAD + "\\btomorrow\\b", "i"), () => { const d = new Date(); d.setDate(d.getDate()+1); return iso(d); }],
+    [new RegExp(LEAD + "\\bin\\s+(\\d+)\\s+(day|week|month)s?\\b", "i"), m => { const d = new Date(), n = +m[1]; if (m[2][0] === "m") d.setMonth(d.getMonth()+n); else d.setDate(d.getDate() + n * (m[2][0] === "w" ? 7 : 1)); return iso(d); }],
+    [new RegExp(LEAD + "\\b(next\\s+)?(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\\b", "i"), m => { const d = new Date(), w = WDAY.indexOf(m[2].slice(0,3).toLowerCase()); let n = (w - d.getDay() + 7) % 7 || 7; if (m[1] && n < 7) n += 7; d.setDate(d.getDate()+n); return iso(d); }],
+    [new RegExp(LEAD + "\\bthe\\s+" + ORD + "\\b|\\b(?:on|by)\\s+the\\s+" + ORD + "\\b|\\b(\\d{1,2})(?:st|nd|rd|th)\\b", "i"), m => { const day = +(m[1] || m[2] || m[3]); const d = new Date(Y, now.getMonth(), day); if (d.getDate() !== day) return null; if (days(iso(d)) < 0) d.setMonth(d.getMonth() + 1); return d.getDate() === day ? iso(d) : null; }]
+  ];
+  for (const [re, fn] of tries) {
+    const m = text.match(re); if (!m) continue;
+    const date = fn(m); if (!date) continue;
+    const rest = (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).replace(/\s+/g, " ").replace(/\s+([,.;:])/g, "$1").replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "");
+    return { date, rest };
+  }
+  return null;
+}
+const stem = w => w.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
+const SKIP = new Set(["date","day","the","of","to","is","now","move","chan","set","upda","push","our","my"]);
+// "close date Feb 5" or "move closing to Feb 5" changes a big date whose name has every word you typed.
+function matchBigDate(rest){
+  const words = rest.replace(/^(move|change|set|update|push|reschedule)\s+/i, "").split(/[\s-]+/).filter(Boolean);
+  const key = words.map(stem).filter(w => w.length >= 2 && !SKIP.has(w));
+  if (!key.length || words.length > 4) return null;
+  const hits = S.dates.filter(d => { const lw = d.label.split(/[\s-]+/).map(stem); return key.every(k => lw.some(w => w.startsWith(k) || k.startsWith(w) && w.length >= 3)); });
+  return hits.length === 1 ? hits[0] : null;
+}
+// Works out what pressing Add will do with the typed words.
+function quick(text){
+  const out = { title: text.trim() };
+  const d = readDate(out.title);
+  if (d) {
+    const big = matchBigDate(d.rest);
+    if (big) return { big, date: d.date };
+    out.due = d.date; out.title = d.rest || out.title;
+  }
+  const who = WHO.slice(1).find(n => new RegExp("^" + n + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + n + "\\b", "i").test(out.title));
+  if (who) { out.owner = who; out.title = out.title.replace(new RegExp("^" + who + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + who + "\\b", "i"), " ").trim(); }
+  const ar = AREA_WORDS.find(([, re]) => re.test(out.title));
+  if (ar) out.area = ar[0];
+  out.title = out.title.charAt(0).toUpperCase() + out.title.slice(1);
+  return out;
+}
+const touched = new Set();
+for (const id of ["a","o","d"]) $(id).addEventListener("change", () => touched.add(id));
+function quickHint(){
+  const v = $("t").value.trim(), q = v ? quick(v) : null, h = $("qh");
+  if (!q) { h.textContent = ""; return; }
+  if (q.big) { h.textContent = `Press Add to move ${q.big.label} to ${fmt(q.date)}.`; return; }
+  const bits = [];
+  if (q.due && !touched.has("d")) bits.push("due " + fmt(q.due));
+  if (q.owner && !touched.has("o")) bits.push(q.owner);
+  if (q.area && !touched.has("a")) bits.push(q.area);
+  h.textContent = bits.length ? `Will add “${q.title}”: ${bits.join(" · ")}` : "";
+}
+$("t").addEventListener("input", quickHint);
 $("add").addEventListener("submit", async e => {
-  e.preventDefault(); const title = $("t").value.trim(); if (!title) return;
-  const row = { title, area:$("a").value, owner:$("o").value, due:$("d").value || null, recur:$("r").value };
+  e.preventDefault(); const typed = $("t").value.trim(); if (!typed) return;
+  const q = quick(typed);
+  if (q.big && !S.stage.length) { $("t").value = ""; quickHint(); await moveDate(q.big, q.date); return; }
+  const row = { title: q.title || typed, area: touched.has("a") ? $("a").value : (q.area || $("a").value), owner: touched.has("o") ? $("o").value : (q.owner || $("o").value), due: $("d").value || (touched.has("d") ? null : q.due) || null, recur:$("r").value };
+  if (q.big) row.title = typed;
+  touched.clear(); $("a").value = "Home & help"; $("o").value = "Both"; $("qh").textContent = "";
   const staged = S.stage; S.stage = []; renderStage(); $("aap").hidden = true; $("aa").setAttribute("aria-expanded", "false");
   $("t").value = ""; $("d").value = ""; $("r").value = ""; $("t").focus();
   if (staged.length) {

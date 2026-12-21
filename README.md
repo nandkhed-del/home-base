@@ -25,7 +25,7 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - Sign in with your email and the code that arrives.
 
 ## Using it
-- **Board:** add a to-do with area, who and due date. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
+- **Board:** add a to-do with area, who and due date. Or just type it in plain words, like "Inspection Dec 28", "Aditya call lender tomorrow" or "Pay property tax by 4/10": the app pulls out the date, the person and the area, and shows what it understood under the box before you tap Add. Anything you pick yourself in the menus wins. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
 - **Links and files:** tap 📎 Attach when adding a to-do, or open a to-do to add a link or file. When you tick one off, tap "Add link or file" to attach a receipt or confirmation.
 - **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
 - **Lists:** hospital bag, baby gear check and moving lists to start. Add your own.
@@ -33,7 +33,7 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - **Boxes** (in the house tab, next to Purchase and Bids): one card per storage box with its number, room, where it's kept, what's inside (one item per line) and photos. Search "baby monitor" to find the box it's in. Print QR labels from the bottom of Boxes (6 per page, fits Avery 5164/8164 label sheets; print at 100%), stick one on each box, and scan it with your phone camera to open that box. Tick "Unpacked" once a box is emptied. To fill a box quickly: tap **Add item photos** and snap each item, then type or tap 🎤 to say its name; or tap **Say items** and list things out loud, saying "next" between them. Photos are shrunk before upload so they fit in Supabase's free storage. **All items** lists everything across every box, A to Z, with photos.
 - **Holidays:** one tile per holiday or birthday. Tap **Add a holiday or birthday** to start one, and tick **🔒 Hide from …** to keep the whole thing (and every gift in it) from the other person, e.g. a surprise birthday. Open a tile for its gift list; **Edit or hide this one** changes its name, date or who it is hidden from. Add who a gift is for, the idea and a rough price; tap a gift to fill in status, what you paid, order and tracking numbers, notes and receipts. Tick **🔒 Keep secret from …** and that gift is hidden from that person everywhere in the app: the database never sends it to their phone, so totals and counts leave it out too. It turns on by itself when you add a gift for the other person. Note that whoever owns the Supabase account can still see every gift in Supabase's Table Editor.
 - **Bringing in receipts:** at the bottom of Holidays, "Choose receipt files" adds files named `<gift code>__<file name>` to the matching gift, skipping any already added. Used once to move receipts over from an older gift list.
-- **Big dates:** tap "+ Big date" in the yellow header.
+- **Big dates:** tap "+ Big date" in the yellow header. Tap a big date to change it, or type "closing date Feb 5" (or "move closing to Feb 5") in the to-do box to move the big date with that name. Undo appears for a few seconds after.
 - **Tab name:** the house tab is called "New house" until you tap "Rename this tab" at the bottom of it. The name is saved in your database, not on GitHub.
 
 ## Adding Boxes to an existing install
