@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 
@@ -160,8 +160,23 @@
       <p class="rname"><button type="button" class="sec" id="rname">Rename this tab</button></p>
     </div>
     <div id="v-gifts" class="view" hidden>
-      <div class="chips gfhol" id="gfhol"></div>
-      <div id="gfmain">
+      <div id="gfhome">
+        <div id="gftiles" class="gftiles"></div>
+        <form id="ocf" class="card ocf" hidden>
+          <h3>New holiday or birthday</h3>
+          <div class="seg" id="ock"><button type="button" data-k="holiday" aria-pressed="true">🎁 Holiday</button><button type="button" data-k="birthday" aria-pressed="false">🎂 Birthday</button><button type="button" data-k="anniversary" aria-pressed="false">💍 Anniversary</button><button type="button" data-k="family" aria-pressed="false">🎉 Many dates</button></div>
+          <div class="g"><input id="ocn" placeholder="e.g. Diwali 2027" aria-label="Name" autocomplete="off" required>
+          <input id="ocd" type="date" aria-label="Date"></div>
+          <div id="ocsecret" class="gfsecret"></div>
+          <div class="row"><button>Add</button><button type="button" class="sec" id="occancel">Cancel</button></div>
+        </form>
+      </div>
+      <div id="gfmain" hidden>
+        <div class="gfbar"><button type="button" class="sec" id="gfback">‹ All holidays</button></div>
+        <h2 class="gftitle"><span id="gftitle"></span><small id="gfwhen"></small></h2>
+        <div id="gfdates" hidden></div>
+        <details id="gfset" class="card"><summary>Edit or hide this one</summary><div class="edit" id="gfsetb"></div></details>
+        <div class="chips gfyears" id="gfyears"></div>
         <div class="gfsum" id="gfsum"></div>
         <form id="gfadd" class="card gfadd">
           <input id="gfp" placeholder="Who is it for?" aria-label="Who is it for" list="gfpeople" autocomplete="off" required>
@@ -196,8 +211,8 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=13"></script>
+<script src="config.js?v=14"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

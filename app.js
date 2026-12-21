@@ -23,7 +23,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", hol:"", gopen:null, gstat:null, ggrp:"All" };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -32,7 +32,7 @@ function fail(e){ console.error(e); status("Something didn't save. Check your co
 async function run(q){ const { data, error } = await q; if (error) { fail(error); return null; } return data ?? true; }
 function toast(msg, fn, label){ $("tm").textContent = msg; undoFn = fn; $("undo").textContent = label || "Undo"; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
 $("undo").addEventListener("click", () => { if (undoFn) undoFn(); undoFn = null; $("toast").hidden = true; });
-function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform"); }
+function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform,.fdadd,.ocf"); }
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !editing()) renderAll(); }, 0));
 
 // ---------- sign in ----------
@@ -97,9 +97,9 @@ async function loadAll(){
   S.boxesMissing = !!bx.error; S.boxes = bx.data || [];
   if (bx.error) console.warn(bx.error);
   // Holidays too. The database leaves out any gift that is a surprise for whoever is signed in.
-  const [gf, mb] = await Promise.all([sb.from("gifts").select("*"), sb.from("members").select("*")]);
-  S.giftsMissing = !!gf.error; S.gifts = gf.data || []; S.members = mb.data || [];
-  if (gf.error) console.warn(gf.error);
+  const [gf, mb, oc] = await Promise.all([sb.from("gifts").select("*"), sb.from("members").select("*"), sb.from("occasions").select("*")]);
+  S.giftsMissing = !!gf.error || !!oc.error; S.gifts = gf.data || []; S.members = mb.data || []; S.occs = oc.data || [];
+  if (gf.error || oc.error) console.warn(gf.error || oc.error);
   status(""); renderAll(); takeJump();
 }
 
@@ -866,7 +866,7 @@ function printLabels(nums){
   const range = nums.length > 1 && nums.every((n, i) => n === nums[0] + i) ? nums[0] + "-" + nums[nums.length - 1] : nums.join(",");
   const p = new URLSearchParams({ b: boxUrl("").replace(/#box=$/, ""), n: range });
   for (const n of nums) { const b = S.boxes.find(x => x.num === n); if (b && b.room) p.set("r" + n, b.room); }
-  const w = window.open("labels.html?v=13#" + p.toString(), "_blank");
+  const w = window.open("labels.html?v=14#" + p.toString(), "_blank");
   if (!w) status("Your browser blocked the label page. Allow pop-ups for this app and try again.");
 }
 $("lbgo").addEventListener("click", () => {
@@ -886,18 +886,27 @@ const gcolor = k => ({idea:"#9aa6a0",watching:"#c9a227",bought:"#2f6fb0",shipped
 const glabel = k => (GSTAT.find(x => x[0] === k) || GSTAT[0])[1];
 const gcost = g => num(g.paid) ?? num(g.est) ?? 0;
 const usd = n => "$" + Math.round(n || 0).toLocaleString();
-const others = () => S.members.filter(m => String(m.email).toLowerCase() !== S.me);
 const mname = m => m.name || String(m.email).split("@")[0];
 const myName = () => { const m = S.members.find(x => String(x.email).toLowerCase() === S.me); return m && m.name; };
-function hiddenLabel(g){
-  const h = (g.hidden_from || []).map(e => S.members.find(m => String(m.email).toLowerCase() === e)).filter(Boolean).map(mname);
-  return h.length ? "Secret from " + h.join(" and ") : (g.hidden_from || []).length ? "Secret" : "";
+// People, not emails: one person can have more than one email on the members list, and hiding from them covers all of them.
+function people(){
+  const me = myName(), map = new Map();
+  for (const m of S.members) {
+    const e = String(m.email).toLowerCase(), n = mname(m);
+    if (e === S.me || (me && n === me)) continue;
+    if (!map.has(n)) map.set(n, []); map.get(n).push(e);
+  }
+  return [...map].map(([name, emails]) => ({ name, emails }));
 }
-function holidays(){
-  const l = [...new Set(S.gifts.map(g => g.holiday))];
-  if (S.hol && !l.includes(S.hol)) l.push(S.hol);
-  // Newest year first, then by name.
-  return l.sort((a, b) => (b.match(/\d{4}/)?.[0] || "").localeCompare(a.match(/\d{4}/)?.[0] || "") || a.localeCompare(b));
+const checkedEmails = root => [...root.querySelectorAll("input:checked")].flatMap(x => x.value.split(","));
+const namesFor = list => people().filter(p => p.emails.some(e => list.includes(e))).map(p => p.name).join(" and ");
+function toggleHidden(list, value, on){ const set = new Set(list || []); for (const e of value.split(",")) on ? set.add(e) : set.delete(e); return [...set]; }
+function secretBoxes(cls, checked, label){
+  return people().map(p => `<label class="chk"><input type="checkbox" class="${cls}" value="${esc(p.emails.join(","))}"${p.emails.every(e => checked.includes(e)) ? " checked" : ""}> 🔒 ${label || "Hide from"} ${esc(p.name)}</label>`).join("");
+}
+function hiddenLabel(g){
+  const h = [...new Set((g.hidden_from || []).map(e => S.members.find(m => String(m.email).toLowerCase() === e)).filter(Boolean).map(mname))];
+  return h.length ? "Secret from " + h.join(" and ") : (g.hidden_from || []).length ? "Secret" : "";
 }
 function giftRow(g){
   const open = S.gopen === g.id, secret = hiddenLabel(g);
@@ -909,7 +918,6 @@ function giftRow(g){
   if (secret) tags.push(`<span class="gfsec">🔒 ${esc(secret)}</span>`);
   const link = fixUrl(g.link);
   const track = CARRIER[g.carrier] && (g.tracking || g.carrier === "Amazon") ? CARRIER[g.carrier] + (g.carrier === "Amazon" ? "" : encodeURIComponent(g.tracking)) : "";
-  const mine = others().map(m => String(m.email).toLowerCase());
   return `<li class="gf${open ? " open" : ""}" data-id="${esc(g.id)}" style="--c:${gcolor(g.status)}">
 <button type="button" class="gfhd" aria-expanded="${open}"><i class="sdot"></i><span><b>${esc(g.gift || "Untitled gift")}</b><span class="meta">${tags.join("")}</span></span><span class="gfp">${esc(usd(gcost(g)))}<small>${num(g.paid) !== null ? "paid" : "est."}</small></span></button>
 ${!open && link ? `<a class="gflink" href="${esc(link)}" target="_blank" rel="noopener">View item ↗</a>` : ""}
@@ -932,17 +940,92 @@ ${track ? `<a class="gflink" href="${esc(track)}" target="_blank" rel="noopener"
 <label>Notes<textarea data-g="notes" rows="3">${esc(g.notes || "")}</textarea></label>
 <div class="attbox"><span class="lbl">Receipts</span>${(g.receipts || []).length ? `<ul class="atts">${g.receipts.map((r, i) => `<li><a data-gpath="${esc(r.path)}" target="_blank" rel="noopener">📎 ${esc(r.name || "Receipt")}</a><button type="button" class="att-x gf-rx" data-i="${i}" aria-label="Remove ${esc(r.name || "receipt")}">×</button></li>`).join("")}</ul>` : ""}
 <div class="attadd"><label class="file">Add receipt<input type="file" class="gf-f" accept="image/*,application/pdf" multiple></label></div></div>
-${mine.length ? `<div class="gfsecret">${others().map(m => { const e = String(m.email).toLowerCase(); return `<label class="chk"><input type="checkbox" class="gf-hide" value="${esc(e)}"${(g.hidden_from || []).includes(e) ? " checked" : ""}> 🔒 Keep secret from ${esc(mname(m))}</label>`; }).join("")}</div>` : ""}
+<div class="gfsecret">${secretBoxes("gf-hide", g.hidden_from || [], "Keep secret from")}</div>
 <div class="acts"><button type="button" class="gf-del">Delete</button><button type="button" class="gf-cls">Close</button></div></div>` : ""}
 </li>`;
 }
+const OCICON = { holiday:"🎁", birthday:"🎂", anniversary:"💍", family:"🎉" };
+const ocIcon = o => /christmas/i.test(o.name) ? "🎄" : /diwali/i.test(o.name) ? "🪔" : OCICON[o.kind] || "🎁";
+const OCKINDS = [["holiday","Holiday"],["birthday","Birthday"],["anniversary","Anniversary"],["family","Family dates (many people)"]];
+// The next time a month-day comes round, this year or next.
+function nextMD(md){ const y = new Date().getFullYear(), d = y + "-" + md; return days(d) >= 0 ? d : (y + 1) + "-" + md; }
+const ocEntries = o => (Array.isArray(o.dates) ? o.dates : []).filter(e => e && e.who && /^\d\d-\d\d$/.test(e.md || "")).map(e => ({ ...e, next: nextMD(e.md) })).sort((a, b) => a.next.localeCompare(b.next));
+// Holidays like Diwali move each year: their dates are listed one per year in o.dates ([{date:"YYYY-MM-DD"}]).
+const ocMoving = o => o.kind !== "family" && Array.isArray(o.dates) && o.dates.length > 0;
+const movingDates = o => (o.dates || []).map(d => d && d.date).filter(Boolean).sort();
+function ocNext(o){
+  if (o.kind === "family") return ocEntries(o)[0]?.next || null;
+  if (ocMoving(o)) return movingDates(o).find(d => days(d) >= 0) || null;
+  if (!o.date) return null;
+  return o.yearly ? nextMD(o.date.slice(5)) : o.date;
+}
+// Gifts for a yearly card belong to one year, so each year starts fresh and past years stay viewable.
+const ocYearly = o => o.yearly || ocMoving(o);
+const ocCycle = o => Number((ocNext(o) || String(new Date().getFullYear())).slice(0, 4));
+const giftYear = (g, o) => g.year ?? ocCycle(o);
+function cycleGifts(o, year){
+  const gs = S.gifts.filter(g => g.occasion_id === o.id);
+  if (o.kind === "family") return gs.filter(g => (g.year ?? 9999) >= new Date().getFullYear());
+  return ocYearly(o) ? gs.filter(g => giftYear(g, o) === (year ?? ocCycle(o))) : gs;
+}
+const ocSort = (a, b) => { const r = o => { const d = ocNext(o); return !d ? [1, 0] : days(d) >= 0 ? [0, days(d)] : [2, -days(d)]; };
+  const [x, y] = [r(a), r(b)]; return x[0] - y[0] || x[1] - y[1] || a.name.localeCompare(b.name); };
+const soon = d => { const n = days(d); return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 0 ? `in ${n} days` : ""; };
+function whenText(o){
+  const d = ocNext(o); if (!d) return ocMoving(o) ? "Add this year's date" : "";
+  if (o.kind === "family") { const e = ocEntries(o)[0]; return `Next: ${e.who} · ${fmt(d)} · ${soon(d)}`; }
+  return [fmt(d), soon(d)].filter(Boolean).join(" · ");
+}
+function renderTiles(){
+  const tiles = [...S.occs].sort(ocSort).map(o => {
+    const gs = cycleGifts(o), bought = gs.filter(g => GBOUGHT.has(g.status)).length;
+    const spent = gs.filter(g => GBOUGHT.has(g.status)).reduce((s, g) => s + gcost(g), 0), sec = hiddenLabel(o);
+    const nx = ocNext(o) || (ocMoving(o) ? "x" : null), past = nx && nx !== "x" && days(nx) < 0;
+    return `<button type="button" class="gftile${past ? " past" : ""}${sec ? " sec" : ""}" data-oc="${esc(o.id)}">
+<span class="gfti">${ocIcon(o)}</span><b>${esc(o.name)}</b>${nx ? `<span class="gftw">${esc(whenText(o))}</span>` : ""}${ocYearly(o) && o.kind !== "family" ? `<span class="gftw">Every year</span>` : ""}${o.kind === "family" ? `<span class="gftw">${ocEntries(o).length} dates through the year</span>` : ""}
+<span class="gfts">${gs.length ? `${bought} of ${gs.length} bought · ${esc(usd(spent))} spent` : "No gifts yet"}</span>${sec ? `<span class="gfsec">🔒 ${esc(sec)}</span>` : ""}</button>`;
+  });
+  $("gftiles").innerHTML = tiles.join("") + `<button type="button" class="gftile add" id="ocnew"><span class="gfti">＋</span><b>Add a holiday or birthday</b></button>`;
+}
+function renderOcSecret(auto){
+  const who = auto ? $("ocn").value.toLowerCase() : "";
+  const prev = checkedEmails($("ocsecret"));
+  // A birthday named for the other person starts out hidden from them.
+  const pick = people().filter(p => who.includes(p.name.toLowerCase())).flatMap(p => p.emails);
+  $("ocsecret").innerHTML = secretBoxes("oc-hide", [...prev, ...pick]);
+}
 function renderGifts(){
-  $("gfsetup").hidden = !S.giftsMissing; $("gfmain").hidden = S.giftsMissing;
-  if (S.giftsMissing) { $("gfhol").innerHTML = ""; return; }
-  const hs = holidays();
-  if (!S.hol || !hs.includes(S.hol)) S.hol = hs[0] || "Christmas " + new Date().getFullYear();
-  $("gfhol").innerHTML = [...new Set([...hs, S.hol])].map(h => `<button type="button" data-h="${esc(h)}" aria-pressed="${h === S.hol}">${esc(h)}</button>`).join("") + `<button type="button" id="gfnew">+ Holiday</button>`;
-  const all = S.gifts.filter(g => g.holiday === S.hol);
+  $("gfsetup").hidden = !S.giftsMissing;
+  if (S.giftsMissing) { $("gfmain").hidden = true; $("gfhome").hidden = true; return; }
+  const o = S.occs.find(x => x.id === S.oc);
+  if (!o) S.oc = null;
+  $("gfhome").hidden = !!o; $("gfmain").hidden = !o;
+  if (!o) { renderTiles(); return; }
+  $("gftitle").textContent = ocIcon(o) + " " + o.name;
+  $("gfwhen").textContent = [whenText(o), hiddenLabel(o) && "🔒 " + hiddenLabel(o)].filter(Boolean).join("  ");
+  const fam = o.kind === "family", ents = ocEntries(o);
+  $("gfsetb").innerHTML = `<label>Name<input data-oc="name" value="${esc(o.name)}"></label>
+${fam ? "" : `<div class="g">${ocMoving(o) ? "" : `<label>Date<input data-oc="date" type="date" value="${esc(o.date || "")}"></label>`}
+<label>Kind<select data-oc="kind">${OCKINDS.slice(0, 3).map(([k, l]) => `<option value="${k}"${o.kind === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
+<label class="chk"><input type="checkbox" data-oc="yearly"${ocYearly(o) ? " checked" : ""}> Comes back every year</label>
+${ocYearly(o) ? `<label class="chk"><input type="checkbox" data-oc="moving"${ocMoving(o) ? " checked" : ""}> Date changes every year (like Diwali)</label>` : ""}
+${ocMoving(o) ? `<div class="mvd"><span class="lbl">Dates by year</span><ul class="atts">${movingDates(o).map(d => `<li><a>${esc(fmt(d))}</a><button type="button" class="att-x mv-x" data-d="${esc(d)}" aria-label="Remove ${esc(fmt(d))}">×</button></li>`).join("")}</ul>
+<div class="attadd"><input type="date" id="mvd" aria-label="Add a date"><button type="button" class="sec mv-add">Add date</button></div></div>` : ""}`}
+<div class="gfsecret">${secretBoxes("oc-sethide", o.hidden_from || [])}</div>
+<p class="hint">Hiding it hides every gift in it too.</p>
+<div class="acts"><button type="button" class="oc-del">Delete with all its gifts</button></div>`;
+  // Family card: everyone's dates through the year, soonest first, with a quick way to add a gift for each.
+  $("gfdates").hidden = !fam;
+  if (fam) $("gfdates").innerHTML = `<h3 class="gfgt">Coming up</h3><ul class="fdl">${ents.map(e => { const n = cycleGifts(o).filter(g => g.person === e.who).length;
+    return `<li class="fd"><span class="fdi">${e.kind === "anniversary" ? "💍" : "🎂"}</span><span class="fdw"><b>${esc(e.who)}</b><span>${esc(fmt(e.next))} · ${esc(soon(e.next))}${n ? ` · ${n} gift${n === 1 ? "" : "s"}` : ""}</span></span>
+<button type="button" class="sec fd-gift" data-p="${esc(e.who)}">+ Gift</button><button type="button" class="fd-x" data-md="${esc(e.md)}" data-who="${esc(e.who)}" aria-label="Remove ${esc(e.who)}">×</button></li>`; }).join("")}</ul>
+<form class="fdadd card" id="fdadd"><input id="fdw" placeholder="Name, e.g. Grandma" aria-label="Whose date" required><input id="fdd" type="date" aria-label="Date" required>
+<select id="fdk" aria-label="Kind"><option value="birthday">Birthday</option><option value="anniversary">Anniversary</option></select><button>Add date</button></form>`;
+  const yrs = ocYearly(o) && !fam ? [...new Set([ocCycle(o), ...S.gifts.filter(g => g.occasion_id === o.id).map(g => giftYear(g, o))])].sort((a, b) => b - a) : [];
+  if (S.oc !== S.gyearFor) { S.gyear = null; S.gyearFor = S.oc; }
+  const yr = S.gyear ?? ocCycle(o);
+  $("gfyears").innerHTML = yrs.length > 1 ? yrs.map(y => `<button type="button" data-y="${y}" aria-pressed="${y === yr}">${y}${y === ocCycle(o) ? " (this one)" : ""}</button>`).join("") : "";
+  const all = cycleGifts(o, yr);
   const people = [...new Set(all.map(g => g.person))];
   $("gfpeople").innerHTML = [...new Set([...people, ...S.gifts.map(g => g.person), ...S.members.map(m => m.name).filter(Boolean)])].map(p => `<option value="${esc(p)}">`).join("");
   $("gfgr").innerHTML = opts(GGROUPS, $("gfgr").value || "Family");
@@ -968,15 +1051,14 @@ function renderGifts(){
 <ul>${items.map(giftRow).join("")}</ul><button type="button" class="gfmore" data-p="${esc(p)}" data-gr="${esc(gr)}">+ Another gift for ${esc(p)}</button></section>`;
     }
   }
-  $("gflist").innerHTML = h || `<p class="empty">${all.length ? "No gifts match this filter." : `No gifts for ${esc(S.hol)} yet. Add the first one above.`}</p>`;
+  $("gflist").innerHTML = h || `<p class="empty">${all.length ? "No gifts match this filter." : `No gifts for ${esc(o.name)}${yrs.length ? " " + yr : ""} yet. Add the first one above.`}</p>`;
   for (const a of $("gflist").querySelectorAll("a[data-gpath]")) giftSigned(a.dataset.gpath).then(u => { if (u.startsWith("https://")) a.href = u; });
 }
 // "Keep secret from …" on the add form. It turns itself on when the gift is for that person.
 function renderSecretAdd(auto){
-  const o = others(), who = auto ? $("gfp").value.trim().toLowerCase() : "";
-  const prev = new Set([...$("gfsecret").querySelectorAll("input:checked")].map(x => x.value));
-  $("gfsecret").innerHTML = o.map(m => { const e = String(m.email).toLowerCase(), auto = m.name && m.name.toLowerCase() === who;
-    return `<label class="chk"><input type="checkbox" value="${esc(e)}"${auto || prev.has(e) ? " checked" : ""}> 🔒 Keep secret from ${esc(mname(m))}</label>`; }).join("");
+  const who = auto ? $("gfp").value.trim().toLowerCase() : "";
+  const pick = people().filter(p => p.name.toLowerCase() === who).flatMap(p => p.emails);
+  $("gfsecret").innerHTML = secretBoxes("", [...checkedEmails($("gfsecret")), ...pick], "Keep secret from");
 }
 $("gfp").addEventListener("input", () => renderSecretAdd(true));
 async function giftSigned(path){
@@ -993,18 +1075,78 @@ async function updGift(id, patch){
 $("gfadd").addEventListener("submit", async e => {
   e.preventDefault();
   const person = $("gfp").value.trim(); if (!person) return;
-  const hidden_from = [...$("gfsecret").querySelectorAll("input:checked")].map(x => x.value);
-  const row = { holiday: S.hol, person, gift: $("gfg").value.trim(), grp: $("gfgr").value, est: num($("gfe").value), hidden_from, sort: Date.now() / 1e6 };
+  const hidden_from = checkedEmails($("gfsecret"));
+  const famNext = S.occs.find(x => x.id === S.oc)?.kind === "family" ? ocEntries(S.occs.find(x => x.id === S.oc)).find(e => e.who.toLowerCase() === person.toLowerCase())?.next : null;
+  const oc = S.occs.find(x => x.id === S.oc); if (!oc) return;
+  const row = { holiday: oc.name, occasion_id: oc.id, year: ocYearly(oc) && oc.kind !== "family" ? (S.gyear ?? ocCycle(oc)) : null, person, gift: $("gfg").value.trim(), grp: $("gfgr").value, est: num($("gfe").value), hidden_from, ...(famNext ? { year: Number(famNext.slice(0, 4)) } : {}), sort: Date.now() / 1e6 };
   $("gfg").value = ""; $("gfe").value = ""; $("gfg").focus();
   const r = await run(sb.from("gifts").insert(row));
-  if (r) toast(hidden_from.length ? `Added. ${others().filter(m => hidden_from.includes(String(m.email).toLowerCase())).map(mname).join(" and ")} won't see it.` : "Gift added");
+  if (r) toast(hidden_from.length ? `Added. ${namesFor(hidden_from)} won't see it.` : "Gift added");
   loadAll();
 });
-$("gfhol").addEventListener("click", e => {
+function openOc(id){ S.oc = id; S.gopen = null; S.gstat = null; S.ggrp = "All"; $("gfset").open = false; document.activeElement?.blur(); renderGifts(); scrollTo(0, 0); }
+$("gftiles").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "gfnew") { const v = prompt("Name the holiday, e.g. Diwali 2027", ""); if (!v || !v.trim()) return; S.hol = v.trim().slice(0, 40); }
-  else S.hol = b.dataset.h;
-  S.gopen = null; S.gstat = null; renderGifts();
+  if (b.id === "ocnew") { $("ocf").hidden = false; $("ocn").value = ""; $("ocd").value = ""; $("ocsecret").innerHTML = ""; renderOcSecret(false); $("ocn").focus(); return; }
+  openOc(b.dataset.oc);
+});
+$("gfback").addEventListener("click", () => openOc(null));
+$("ock").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.ockind = b.dataset.k;
+  for (const x of $("ock").children) x.setAttribute("aria-pressed", x.dataset.k === S.ockind);
+  $("ocn").placeholder = { birthday:"e.g. Grandma's birthday", anniversary:"e.g. Our anniversary", family:"e.g. Family celebrations" }[S.ockind] || "e.g. Diwali 2027";
+  $("ocd").hidden = S.ockind === "family"; });
+$("ocn").addEventListener("input", () => renderOcSecret(true));
+$("occancel").addEventListener("click", () => { $("ocf").hidden = true; });
+$("ocf").addEventListener("submit", async e => {
+  e.preventDefault(); const name = $("ocn").value.trim().slice(0, 60); if (!name) return;
+  const hidden_from = checkedEmails($("ocsecret"));
+  const r = await run(sb.from("occasions").insert({ name, kind: S.ockind, date: S.ockind === "family" ? null : $("ocd").value || null, yearly: S.ockind === "birthday" || S.ockind === "anniversary", hidden_from }).select());
+  if (!r) return;
+  $("ocf").hidden = true; S.occs.push(r[0]); openOc(r[0].id);
+  if (hidden_from.length) toast(`Added. ${namesFor(hidden_from)} won't see it or its gifts.`);
+  loadAll();
+});
+$("gfset").addEventListener("change", async e => {
+  const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  let patch;
+  if (e.target.classList.contains("oc-sethide")) patch = { hidden_from: toggleHidden(o.hidden_from, e.target.value, e.target.checked) };
+  else if (e.target.dataset.oc === "yearly") patch = e.target.checked ? { yearly: true } : { yearly: false, dates: [] };
+  else if (e.target.dataset.oc === "moving") patch = e.target.checked ? { yearly: true, dates: o.date ? [{ date: o.date }] : [{ date: "" }] } : { dates: [], date: movingDates(o).find(d => days(d) >= 0) || o.date };
+  else if (e.target.dataset.oc) { const f = e.target.dataset.oc; let v = e.target.value.trim(); if (f === "name" && !v) return; if (f === "date" && !v) v = null; patch = { [f]: v }; }
+  if (!patch) return;
+  Object.assign(o, patch); document.activeElement?.blur(); renderAll();
+  await run(sb.from("occasions").update(patch).eq("id", o.id));
+  if (patch.name) await run(sb.from("gifts").update({ holiday: patch.name }).eq("occasion_id", o.id));
+});
+// Family card dates: add, remove, and jump to adding a gift for that person.
+async function saveDates(o, list){ o.dates = list; renderAll(); await run(sb.from("occasions").update({ dates: list }).eq("id", o.id)); }
+$("gfdates").addEventListener("submit", async e => {
+  e.preventDefault(); const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  const who = $("fdw").value.trim(), d = $("fdd").value; if (!who || !d) return;
+  document.activeElement?.blur();
+  await saveDates(o, [...(o.dates || []), { who, md: d.slice(5), kind: $("fdk").value }]);
+});
+$("gfdates").addEventListener("click", async e => {
+  const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  const g = e.target.closest(".fd-gift");
+  if (g) { $("gfp").value = g.dataset.p; renderSecretAdd(true); $("gfadd").scrollIntoView({ block:"center", behavior:"smooth" }); $("gfg").focus(); return; }
+  const x = e.target.closest(".fd-x"); if (!x) return;
+  if (!confirm(`Remove ${x.dataset.who}'s date?`)) return;
+  await saveDates(o, (o.dates || []).filter(d => !(d.who === x.dataset.who && d.md === x.dataset.md)));
+});
+$("gfyears").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.gyear = Number(b.dataset.y); S.gopen = null; renderGifts(); } });
+$("gfset").addEventListener("click", async e => {
+  const o0 = S.occs.find(x => x.id === S.oc);
+  if (o0 && e.target.closest(".mv-add")) { const v = $("mvd").value; if (!v) return; await saveDates(o0, [...(o0.dates || []).filter(d => d && d.date), { date: v }]); return; }
+  if (o0 && e.target.closest(".mv-x")) { const d = e.target.closest(".mv-x").dataset.d; await saveDates(o0, (o0.dates || []).filter(x => x && x.date && x.date !== d)); return; }
+  if (!e.target.closest(".oc-del")) return;
+  const o = S.occs.find(x => x.id === S.oc); if (!o) return;
+  const n = S.gifts.filter(g => g.occasion_id === o.id).length;
+  if (!confirm(`Delete ${o.name}${n ? ` and its ${n} gift${n === 1 ? "" : "s"}` : ""}? This can't be undone.`)) return;
+  const paths = S.gifts.filter(g => g.occasion_id === o.id).flatMap(g => (g.receipts || []).map(r => r.path)).filter(Boolean);
+  await run(sb.from("occasions").delete().eq("id", o.id));
+  if (paths.length) await sb.storage.from("gifts").remove(paths);
+  openOc(null); loadAll();
 });
 $("gfstat").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.gstat = S.gstat === b.dataset.s ? null : b.dataset.s; renderGifts(); } });
 $("gfgrp").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.ggrp = b.dataset.gr; renderGifts(); } });
@@ -1030,8 +1172,7 @@ $("gflist").addEventListener("click", async e => {
 $("gflist").addEventListener("change", async e => {
   const li = e.target.closest(".gf"); if (!li) return; const id = li.dataset.id, g = S.gifts.find(x => x.id === id); if (!g) return;
   if (e.target.classList.contains("gf-hide")) {
-    const set = new Set(g.hidden_from || []); e.target.checked ? set.add(e.target.value) : set.delete(e.target.value);
-    await updGift(id, { hidden_from: [...set] });
+    await updGift(id, { hidden_from: toggleHidden(g.hidden_from, e.target.value, e.target.checked) });
   } else if (e.target.classList.contains("gf-f")) {
     const files = [...e.target.files]; if (!files.length) return;
     status("Uploading…"); const list = [];
