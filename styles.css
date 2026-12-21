@@ -30,6 +30,9 @@ header h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
 .dt span{display:block;font-weight:600;font-size:14px}
 .dt small{font-size:13px;opacity:.8}
 .rm{position:absolute;top:2px;right:2px;width:32px;min-height:32px;padding:0;border-radius:50%;background:transparent;color:inherit;font-size:18px;opacity:.6}
+.dt-go{all:unset;display:block;cursor:pointer}.dt-go:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:8px}
+.dt-edit{padding-right:14px}.dt-edit input{margin:6px 0;width:100%}.dt-edit .row{gap:6px}
+.qh{margin:6px 2px 0;min-height:1.2em}
 .addd{flex:none;background:transparent;color:inherit;border:2px dashed currentColor}
 #df{display:flex;flex-wrap:wrap;gap:8px;margin:12px auto 0;max-width:1240px}
 #df input{flex:1 1 160px;border:0;background:light-dark(#fff,#2a2232)}

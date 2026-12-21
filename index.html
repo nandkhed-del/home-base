@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 
@@ -48,7 +48,7 @@
 
     <div id="v-board" class="view">
       <form id="add" class="addbar">
-        <input id="t" placeholder="Add a to-do" aria-label="New to-do" autocomplete="off">
+        <input id="t" placeholder="Add a to-do, e.g. Inspection Dec 28" aria-label="New to-do" autocomplete="off">
         <select id="a" aria-label="Area"></select>
         <select id="o" aria-label="Who"></select>
         <input id="d" type="date" aria-label="Due date">
@@ -56,6 +56,7 @@
         <button type="button" id="aa" class="sec" aria-expanded="false" aria-controls="aap">📎 Attach</button>
         <button>Add</button>
       </form>
+      <p id="qh" class="hint qh" aria-live="polite"></p>
       <div id="aap" class="card attadd stage" hidden>
         <input id="aau" type="url" inputmode="url" placeholder="Paste a link" aria-label="Link">
         <input id="aan" placeholder="Name (optional)" aria-label="Link name">
@@ -198,6 +199,6 @@
 
 <script src="config.js?v=13"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
