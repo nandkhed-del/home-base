@@ -417,21 +417,35 @@ async function signed(path){
   const u = data?.signedUrl || ""; if (u) urlCache[path] = { u, exp: Date.now() + 50 * 60e3 };
   return u;
 }
+// The morning email sweep can't see the to-dos already here, so point out any that share most of their words.
+const keyWords = t => new Set((String(t).toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(w => !/^(the|and|for|with|that|from|about|our|your|has|have)$/.test(w)));
+function similarTask(title){
+  const a = keyWords(title); if (!a.size) return null;
+  let best = null, top = 0;
+  for (const t of S.tasks) {
+    const b = keyWords(t.title), both = [...a].filter(w => b.has(w)).length, score = both / Math.min(a.size, b.size || 1);
+    if (both >= 2 && score >= .5 && score > top) { best = t; top = score; }
+  }
+  return best;
+}
 function renderInbox(){
   const n = S.inbox.length;
   $("tosort").hidden = !n; $("inn").textContent = `${n} note${n === 1 ? "" : "s"} to sort`;
   $("inlist").innerHTML = n ? S.inbox.map(i => {
     const conv = S.converting === i.id;
-    const first = (i.body || "").split("\n")[0].slice(0,120);
+    const g = i.suggest || {}, first = g.title || (i.body || "").split("\n")[0].slice(0,120);
+    const like = g.title ? similarTask(g.title) : null;
     return `<li class="inb" data-id="${esc(i.id)}">
 ${i.image_path ? `<img alt="Screenshot" data-path="${esc(i.image_path)}">` : ""}
+${g.title ? `<b>${esc(g.title)}</b>` : ""}
 ${i.body ? `<p>${esc(i.body)}</p>` : ""}
-<span class="hint">Added ${esc(fmt(i.created_at.slice(0,10)))}</span>
+<span class="hint">${i.src?.startsWith("gmail:") ? "From your email" : "Added"} ${esc(fmt(i.created_at.slice(0,10)))}${g.due ? " · due " + esc(fmt(g.due)) : ""}</span>
+${like ? `<span class="hint">Looks like “${esc(like.title)}”, ${like.done ? "already done" : "already on your list"}.</span>` : ""}
 ${conv ? `<div class="conv edit">
 <label>To-do<input class="cv-t" value="${esc(first)}" placeholder="What needs doing?"></label>
-<div class="g"><label>Area<select class="cv-a">${opts(AREAS.map(x=>x[0]),"Home & help")}</select></label>
-<label>Who<select class="cv-o">${opts(WHO,"Both")}</select></label>
-<label>Due<input type="date" class="cv-d"></label>
+<div class="g"><label>Area<select class="cv-a">${opts(AREAS.map(x=>x[0]), AREAS.some(x => x[0] === g.area) ? g.area : "Home & help")}</select></label>
+<label>Who<select class="cv-o">${opts(WHO, WHO.includes(g.owner) ? g.owner : "Both")}</select></label>
+<label>Due<input type="date" class="cv-d" value="${esc(g.due || "")}"></label>
 <label>Repeats<select class="cv-r">${ropts("")}</select></label></div>
 <div class="acts"><button type="button" class="cv-cancel">Cancel</button><button type="button" class="cv-save" style="background:var(--ink);color:var(--bg)">Add to-do</button></div></div>`
 : `<div class="row"><button type="button" class="cv-go">Make it a to-do</button><button type="button" class="sec cv-clear">Clear</button></div>`}
@@ -452,7 +466,7 @@ $("inlist").addEventListener("click", async e => {
   else if (e.target.closest(".cv-clear")) clearInbox(i);
   else if (e.target.closest(".cv-save")) {
     const title = li.querySelector(".cv-t").value.trim(); if (!title) return;
-    const row = { title, area: li.querySelector(".cv-a").value, owner: li.querySelector(".cv-o").value, due: li.querySelector(".cv-d").value || null, recur: li.querySelector(".cv-r").value, notes: i.body || "",
+    const row = { title, area: li.querySelector(".cv-a").value, owner: li.querySelector(".cv-o").value, due: li.querySelector(".cv-d").value || null, recur: li.querySelector(".cv-r").value, notes: i.body || "", src: i.src || null,
       attachments: i.image_path ? [{ kind:"file", name:"Screenshot", path:i.image_path, at:new Date().toISOString() }] : [] };
     S.converting = null; document.activeElement?.blur();
     if (!await run(sb.from("tasks").insert(row))) return;
@@ -1690,7 +1704,7 @@ function searchAll(q){
   add("To-dos", S.tasks.filter(t => !t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:tdesc(t), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Checklists", S.tasks.filter(t => t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:t.checklist + (t.done ? " · Done" : ""), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Big dates", S.dates.filter(d => has([d.label], ws)).map(d => ({ k:"date", id:d.id, t:d.label, d:fmt(d.date) })));
-  add("Notes to sort", S.inbox.filter(i => has([i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
+  add("Notes to sort", S.inbox.filter(i => has([i.suggest?.title, i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:i.suggest?.title || clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
   const house = $("renotab").textContent;
   const docHits = [];
   for (const [id, view, name] of [["purchase", "purchase", "Purchase notes"], ["reno-package", "package", "Bid package"]]) {

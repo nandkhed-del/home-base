@@ -256,3 +256,40 @@ do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'contacts') then alter publication supabase_realtime add table contacts; end if;
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'purchases') then alter publication supabase_realtime add table purchases; end if;
 end $$;
+
+-- Drop-off slot: lets the morning email sweep leave suggestions in Notes to sort, and nothing else.
+-- The sweep has a key, not a sign-in. The key can only call drop_notes(), which adds notes and answers with a count.
+-- It can't read, change or delete anything. Only a scrambled (hashed) copy of the key is kept, and never on GitHub.
+-- To switch the slot off: delete from dropoff.keys;
+alter table inbox add column if not exists suggest jsonb;  -- {"title","area","owner","due"} to fill in the to-do form
+alter table inbox add column if not exists src text;       -- where it came from, e.g. gmail:<message id>
+create schema if not exists dropoff;                       -- not reachable from the app or the web
+create table if not exists dropoff.keys (key_hash text primary key, label text not null default '', created_at timestamptz not null default now());
+create table if not exists dropoff.seen (src text primary key, at timestamptz not null default now());
+revoke all on schema dropoff from public;
+create or replace function drop_notes(key text, items jsonb) returns int
+language plpgsql security definer set search_path = '' as $$
+declare i jsonb; s text; n int := 0; d text;
+begin
+  if not exists (select 1 from dropoff.keys k where k.key_hash = encode(sha256(convert_to(coalesce(key, ''), 'UTF8')), 'hex')) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if items is null or jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 20 then raise exception 'send a list of up to 20 items'; end if;
+  perform pg_advisory_xact_lock(hashtext('drop_notes'));
+  if (select count(*) from dropoff.seen where at > now() - interval '1 day') + jsonb_array_length(items) > 60 then raise exception 'too many today'; end if;
+  for i in select value from jsonb_array_elements(items) loop
+    s := left(i ->> 'src', 200);
+    if coalesce(btrim(i ->> 'title'), '') = '' or coalesce(s, '') = '' then raise exception 'each item needs a title and a src'; end if;
+    insert into dropoff.seen (src) values (s) on conflict do nothing;
+    continue when not found;                                -- already dropped off once, even if it was cleared since
+    d := i ->> 'due';
+    if d is not null and d !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'due must be YYYY-MM-DD'; end if;
+    insert into public.inbox (body, src, suggest) values (
+      left(coalesce(i ->> 'notes', ''), 2000), s,
+      jsonb_build_object('title', left(btrim(i ->> 'title'), 200), 'area', left(i ->> 'area', 40), 'owner', left(i ->> 'owner', 40), 'due', d::date));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function drop_notes(text, jsonb) from public;
+grant execute on function drop_notes(text, jsonb) to anon;
