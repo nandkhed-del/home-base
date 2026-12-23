@@ -710,6 +710,7 @@ ${b.contact ? `<span class="hint">${esc(b.contact)}</span>` : ""}
 <div class="g3">${inp("start_date","Could start")}${inp("duration","Duration")}${inp("move_out","Move-out time")}</div>
 <div class="g3">${inp("folder","Drive folder link","url")}<div style="align-self:end">${String(b.folder||"").startsWith("https://") ? `<a class="folderlink" href="${esc(b.folder)}" target="_blank" rel="noopener">Open their folder</a>` : ""}</div></div>
 <label>Answers and notes (lift height, references, design review, warranty, layout ideas)<textarea data-bf="notes" rows="4">${esc(b.notes||"")}</textarea></label>
+${"in_contacts" in b ? `<label class="chk"><input type="checkbox" class="b-ct"${b.in_contacts ? " checked" : ""}> Show in Contacts</label>` : ""}
 <div class="row"><button type="button" class="sec b-lines" aria-expanded="${open}">${open?"Hide":"Line items"} (${filled} of ${ITEMS.length} filled${lineTotal?`, ${esc(usd0(lineTotal))}`:""})</button><button type="button" class="sec b-del" style="color:var(--acc)">Remove</button></div>
 ${open ? `<div class="lines"><div class="ph">Phase 1: shell</div>${ITEMS.filter(x=>x[1]===1).map(lineRow).join("")}<div class="ph">Phase 2: finish</div>${ITEMS.filter(x=>x[1]===2).map(lineRow).join("")}<div class="ph">Both phases</div>${ITEMS.filter(x=>x[1]===0).map(lineRow).join("")}</div>` : ""}
 </section>`;
@@ -779,7 +780,11 @@ $("bids").addEventListener("click", async e => {
 $("bids").addEventListener("change", async e => {
   const card = e.target.closest(".bid"); if (!card) return; const id = card.dataset.bid;
   const el = e.target;
-  if (el.dataset.bf) {
+  if (el.classList.contains("b-ct")) {
+    const b = S.bids.find(x => x.id === id); if (b) b.in_contacts = el.checked;
+    document.activeElement?.blur(); renderAll();
+    await run(sb.from("bids").update({ in_contacts: el.checked }).eq("id", id));
+  } else if (el.dataset.bf) {
     const f = el.dataset.bf, v = el.type === "number" ? num(el.value) : el.value;
     const b = S.bids.find(x => x.id === id); if (b) b[f] = v;
     await run(sb.from("bids").update({ [f]: v }).eq("id", id));
@@ -1527,7 +1532,7 @@ const mapUrl = a => "https://maps.google.com/?q=" + encodeURIComponent(a);
 // Contractors on the Bids screen show here too, read from the bid so there's only one place to update them.
 function bidContacts(){
   const mine = new Set(S.contacts.map(c => c.name.trim().toLowerCase()));
-  return S.bids.filter(b => !mine.has(b.contractor.trim().toLowerCase())).map(b => {
+  return S.bids.filter(b => b.in_contacts !== false && !mine.has(b.contractor.trim().toLowerCase())).map(b => {
     const c = String(b.contact || "");
     return { id:"bid:" + b.id, bid:b.id, name:b.contractor, grp:"Contractors", role:b.status, phone:(c.match(PHONE) || [""])[0], email:(c.match(/[^\s,;()<>]+@[^\s,;()<>]+\.[a-z]{2,}/i) || [""])[0], website:"", address:"", notes:"" };
   });
