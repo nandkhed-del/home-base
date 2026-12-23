@@ -1,6 +1,6 @@
 # Home base
 
-A shared family app: to-do board, countdown to big dates, screenshot inbox, recurring items and checklists. Works on iPhone and Android from the home screen.
+A shared family app: to-dos by section, countdown to big dates, screenshots and notes to sort, recurring items and checklists. Works on iPhone and Android from the home screen.
 
 ## Setup (about 15 minutes, once)
 
@@ -25,15 +25,15 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - Sign in with your email and the code that arrives.
 
 ## Using it
-- **Search:** tap 🔍 at the top (or press / on a computer) to search everything at once: to-dos, checklists, the inbox, big dates, house notes and documents, contractors, what's in each box, holidays and gifts. Tap a result to jump to it. Search only looks at what your own phone was allowed to load, so a surprise gift or hidden birthday never shows up for the person it's hidden from.
-- **Board:** add a to-do with area, who and due date. Or just type it in plain words, like "Inspection Dec 28", "Aditya call lender tomorrow" or "Pay property tax by 4/10": the app pulls out the date, the person and the area, and shows what it understood under the box before you tap Add. Anything you pick yourself in the menus wins. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
+- **Search:** tap 🔍 at the top (or press / on a computer) to search everything at once: to-dos, checklists, notes to sort, big dates, house notes and documents, contractors, what's in each box, holidays and gifts. Tap a result to jump to it. Search only looks at what your own phone was allowed to load, so a surprise gift or hidden birthday never shows up for the person it's hidden from.
+- **Today:** big dates, then what's due this week and overdue. **Next 30 days** and **Later or no date** fold open below. Every to-do from every section shows here, plus any checklist item that has a due date. Add a to-do with area, who and due date (the boxes appear once you start typing on a phone). Or just type it in plain words, like "Inspection Dec 28", "Aditya call lender tomorrow" or "Pay property tax by 4/10": the app pulls out the date, the person and the area, and shows what it understood under the box before you tap Add. Anything you pick yourself in the menus wins. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
 - **Links and files:** tap 📎 Attach when adding a to-do, or open a to-do to add a link or file. When you tick one off, tap "Add link or file" to attach a receipt or confirmation.
-- **Inbox:** add a screenshot or pasted text, then "Make it a to-do" when you have a minute.
-- **Lists:** moving lists to start. Add your own. Baby and Eshaan checklists show in Kids.
-- **Kids:** split into **Eshaan** and **Baby**. Each shows that child's to-dos (the same ones as on the Board) and checklists. Baby also has the **Delivery plan**: who has Eshaan, the backup, who to call and where to go. Eshaan also has preschools and carers from Contacts. A checklist belongs to a child when most of its items have that area.
+- **Notes to sort:** on Today, **📝 Note** saves what you typed and **📷 Photo** saves a screenshot or picture, to deal with later. The yellow strip shows how many are waiting. Open it and tap "Make it a to-do".
+- **Sections:** every to-do and checklist has one area, and each area has a page with its to-dos, checklists and people from Contacts. Purchase, Moving and Renovation are in the house tab, Eshaan and Baby are in Kids, and Home, Money and Work are in **Household**. Change a to-do's area to move it. A checklist lives where most of its items are.
+- **Kids:** split into **Eshaan** and **Baby**. Each shows that child's to-dos (the same ones as on Today) and checklists. Baby also has the **Delivery plan**: who has Eshaan, the backup, who to call and where to go. Eshaan also has preschools and carers from Contacts.
 - **Contacts:** tap 📞 at the top from any screen. Tap Call, Text or Email, or tap a name to change it. Contractors on the Bids screen show here too, so there is only one place to update them.
-- **House tab:** three sections. **Purchase** has notes and documents, **Moving** has Boxes and Address updates, and **Renovation** has Bids, Compare, Package and Purchases.
-- **Address updates** (Moving): the checklist of everyone who needs your new address. Any checklist with "address" in its name shows here instead of under Lists.
+- **House tab:** three sections, each opening on its to-dos. **Purchase** also has notes and documents, **Moving** has Boxes and Address updates, and **Renovation** has Bids, Compare, Package and Purchases.
+- **Address updates** (Moving): the checklist of everyone who needs your new address. Any checklist with "address" in its name shows here instead of with the other checklists.
 - **Renovation:** one card per contractor with totals, answers and the line-item inclusions checklist; Compare puts bids side by side; Package shows the bid package.
 - **Purchases** (Renovation): the fixtures, tile and appliances you're buying yourselves, with price, link, status and delivery date, and running totals.
 - **Boxes** (in the house tab, under Moving): one card per storage box with its number, room, where it's kept, what's inside (one item per line) and photos. Search "baby monitor" to find the box it's in. Print QR labels from the bottom of Boxes (6 per page, fits Avery 5164/8164 label sheets; print at 100%), stick one on each box, and scan it with your phone camera to open that box. Tick "Unpacked" once a box is emptied. To fill a box quickly: tap **Add item photos** and snap each item, then type or tap 🎤 to say its name; or tap **Say items** and list things out loud, saying "next" between them. Photos are shrunk before upload so they fit in Supabase's free storage. **All items** lists everything across every box, A to Z, with photos.
@@ -41,6 +41,9 @@ A shared family app: to-do board, countdown to big dates, screenshot inbox, recu
 - **Bringing in receipts:** at the bottom of Holidays, "Choose receipt files" adds files named `<gift code>__<file name>` to the matching gift, skipping any already added. Used once to move receipts over from an older gift list.
 - **Big dates:** tap "+ Big date" in the yellow header. Tap a big date to change it, or type "closing date Feb 5" (or "move closing to Feb 5") in the to-do box to move the big date with that name. Undo appears for a few seconds after.
 - **Tab name:** the house tab is called "New house" until you tap "Rename this tab" at the bottom of it. The name is saved in your database, not on GitHub.
+
+## Moving an existing install to the new sections
+The old "Move" area is now **Purchase** and **Moving**. Nothing needs to be run: to-dos saved as Move show under Moving. To send the house-buying ones to Purchase, change their area in the app, or update them in one go in the SQL Editor.
 
 ## Adding Contacts and Purchases to an existing install
 In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Contacts and purchases` at the end of `schema.sql`, and click **Run**. Kids needs no setup.

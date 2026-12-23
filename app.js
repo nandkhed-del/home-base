@@ -1,6 +1,7 @@
 // Home base — shared family to-dos, inbox, checklists and the new house, backed by Supabase.
 {
-const AREAS = [["Baby","#d9457a"],["Move","#2a78cc"],["Eshaan","#d9730d"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"],["Renovation","#8a5a2b"]];
+// Every to-do and checklist belongs to one area, and every area is a section in the app (see SECTIONS).
+const AREAS = [["Purchase","#2a78cc"],["Moving","#1b8fa8"],["Renovation","#8a5a2b"],["Eshaan","#d9730d"],["Baby","#d9457a"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"]];
 const WHO = ["Both","Nandini","Aditya"];
 const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"Monthly",quarterly:"Every 3 months",semiannual:"Every 6 months",yearly:"Yearly"};
 
@@ -23,7 +24,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -92,6 +93,8 @@ async function loadAll(){
   ]);
   const bad = res.find(r => r.error); if (bad) { fail(bad.error); return; }
   [S.tasks, S.dates, S.inbox, S.bids, S.lines, S.docs, S.links] = res.map(r => r.data);
+  // "Move" was split into Purchase and Moving. Anything still saved as Move shows under Moving.
+  for (const t of S.tasks) if (t.area === "Move") t.area = "Moving";
   // Boxes load on their own, so the rest of the app keeps working before the boxes table is set up.
   const bx = await sb.from("boxes").select("*").order("num");
   S.boxesMissing = !!bx.error; S.boxes = bx.data || [];
@@ -110,16 +113,20 @@ async function loadAll(){
 function showView(v){
   S.view = v;
   for (const x of $("tabs").children) x.setAttribute("aria-pressed", x.dataset.v === v);
-  for (const k of ["board","inbox","lists","kids","reno","gifts","contacts"]) $("v-"+k).hidden = k !== v;
+  for (const k of ["board","inbox","kids","reno","house","gifts","contacts"]) $("v-"+k).hidden = k !== v;
+  $("app").classList.toggle("sub", v !== "board");
+  renderTitle();
   $("copen").setAttribute("aria-pressed", v === "contacts");
   scrollTo(0,0);
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showView(b.dataset.v); });
+// The header names the page you're on. Big dates and Sign out show on Today only.
+function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes to sort", kids:"Kids", reno:$("renotab").textContent, house:"Household", gifts:"Holidays", contacts:"Contacts" }[S.view]; }
 
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderKids(); renderContacts(); renderBuys();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderKids(); renderContacts(); renderBuys(); renderTopics();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -161,24 +168,22 @@ $("df").addEventListener("submit", async e => {
   $("dl").value = ""; $("dd").value = ""; $("df").hidden = true; loadAll();
 });
 
-// ---------- board ----------
+// ---------- today ----------
 $("a").innerHTML = opts(AREAS.map(x => x[0]), "Home & help");
 $("o").innerHTML = opts(WHO, "Both");
 $("r").innerHTML = ropts("");
 function chips(){
   $("who").innerHTML = ["All",...WHO].map(v => `<button type="button" data-w="${esc(v)}" aria-pressed="${v===S.who}">${v==="All"?"Everyone":v==="Both"?"Shared":esc(v)}</button>`).join("");
-  $("areas").innerHTML = ["All",...AREAS.map(x => x[0])].map(v => `<button type="button" data-ar="${esc(v)}" aria-pressed="${v===S.area}" style="--c:${v==="All"?"#1c1a2e":col(v)}">${v==="All"?"All areas":esc(v)}</button>`).join("");
 }
 chips();
 $("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; chips(); renderBoard(); } });
-$("areas").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.area = b.dataset.ar; chips(); renderBoard(); } });
 
 function row(t){
   const late = t.due && !t.done && days(t.due) < 0, open = S.open === t.id;
   return `<li class="task${t.done?" done":""}" data-id="${esc(t.id)}" style="--c:${col(t.area)}">
 <input type="checkbox" class="ck" ${t.done?"checked":""} aria-label="Mark done: ${esc(t.title)}">
 <div><button type="button" class="ttl" aria-expanded="${open}">${esc(t.title)}</button>
-<div class="meta"><span class="ar">${esc(t.area)}</span><span>${t.owner==="Both"?"Both of you":esc(t.owner)}</span>${t.due?`<span class="${late?"late":""}">${late?"Overdue, ":""}${esc(fmt(t.due))}</span>`:""}${t.recur?`<span>Repeats ${esc(RECUR[t.recur]||"").toLowerCase()}</span>`:""}</div>
+<div class="meta"><span class="ar">${esc(t.area)}</span>${t.checklist && t.checklist !== t.area && S.view === "board" ? `<span>${esc(t.checklist)}</span>` : ""}<span>${t.owner==="Both"?"Both of you":esc(t.owner)}</span>${t.due?`<span class="${late?"late":""}">${late?"Overdue, ":""}${esc(fmt(t.due))}</span>`:""}${t.recur?`<span>Repeats ${esc(RECUR[t.recur]||"").toLowerCase()}</span>`:""}</div>
 ${t.notes && !open ? `<p class="nt">${esc(t.notes)}</p>` : ""}
 ${!open ? attList(t, false) : ""}
 ${open ? `<div class="edit">
@@ -194,7 +199,8 @@ ${open ? `<div class="edit">
 </div></li>`;
 }
 function renderBoard(){
-  const vis = S.tasks.filter(t => !t.checklist && (S.who==="All" || t.owner===S.who || (S.who!=="Both" && t.owner==="Both")) && (S.area==="All" || t.area===S.area));
+  // Checklist items join in once they have a due date, so a list can still remind you.
+  const vis = S.tasks.filter(t => (!t.checklist || t.due) && (S.who==="All" || t.owner===S.who || (S.who!=="Both" && t.owner==="Both")));
   const by = (a,b) => (a.due||"9999").localeCompare(b.due||"9999") || a.title.localeCompare(b.title);
   const b = [[],[],[]];
   for (const t of vis.filter(t => !t.done).sort(by)) { const n = t.due ? days(t.due) : Infinity; b[n<=7?0:n<=30?1:2].push(t); }
@@ -242,8 +248,9 @@ async function removeTask(id){
   toast("Deleted " + t.title, () => run(sb.from("tasks").insert(t)).then(loadAll));
 }
 
-// A baby or Eshaan to-do is drawn on the Board and in Kids, so find the copy in the view that's showing.
+// A to-do is drawn on Today and in its own section, so find the copy in the view that's showing.
 const taskEl = (id, inner = "") => $("v-" + S.view).querySelector(`.task[data-id="${CSS.escape(id)}"] ${inner}`);
+const unfold = el => { for (let d = el?.closest("details"); d; d = d.parentElement.closest("details")) d.open = true; };
 document.addEventListener("click", e => {
   const li = e.target.closest(".task"); if (!li) return; const id = li.dataset.id;
   if (e.target.closest(".ttl")) {
@@ -277,7 +284,8 @@ const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|ju
 const ORD = "(\\d{1,2})(?:st|nd|rd|th)?";
 const LEAD = "(?:\\b(?:due|by|on|for|is|to|now)\\s+)*(?:the\\s+)?";
 const AREA_WORDS = [
-  ["Move", /\b(clos(e|ing)|escrow|inspect\w*|lender|loan|apprais\w*|walk-?through|movers?|moving|title|deposit|realtor|agent)\b/i],
+  ["Moving", /\b(movers?|moving|pack|unpack|boxes|utilities|address)\b/i],
+  ["Purchase", /\b(clos(e|ing)|escrow|inspect\w*|lender|loan|mortgage|apprais\w*|walk-?through|title|deposit|realtor|agent|homeowners)\b/i],
   ["Renovation", /\b(contractor|construction|permit|reno\w*|demo|plumb\w*|electric\w*|cabinet\w*|tile|paint\w*|flooring)\b/i],
   ["Baby", /\b(baby|pediatric\w*|ob|ultrasound|crib|hospital bag|diapers?)\b/i],
   ["Eshaan", /\beshaan\b/i],
@@ -349,16 +357,18 @@ function quickHint(){
   if (q.area && !touched.has("a")) bits.push(q.area);
   h.textContent = bits.length ? `Will add “${q.title}”: ${bits.join(" · ")}` : "";
 }
-$("t").addEventListener("input", quickHint);
+// On a phone the area, who, date and repeat boxes appear once you start typing, so Today opens on your to-dos.
+function addOpen(){ $("add").classList.toggle("on", !!$("t").value.trim() || S.stage.length > 0); }
+$("t").addEventListener("input", () => { quickHint(); addOpen(); });
 $("add").addEventListener("submit", async e => {
   e.preventDefault(); const typed = $("t").value.trim(); if (!typed) return;
   const q = quick(typed);
-  if (q.big && !S.stage.length) { $("t").value = ""; quickHint(); await moveDate(q.big, q.date); return; }
+  if (q.big && !S.stage.length) { $("t").value = ""; quickHint(); addOpen(); await moveDate(q.big, q.date); return; }
   const row = { title: q.title || typed, area: touched.has("a") ? $("a").value : (q.area || $("a").value), owner: touched.has("o") ? $("o").value : (q.owner || $("o").value), due: $("d").value || (touched.has("d") ? null : q.due) || null, recur:$("r").value };
   if (q.big) row.title = typed;
   touched.clear(); $("a").value = "Home & help"; $("o").value = "Both"; $("qh").textContent = "";
   const staged = S.stage; S.stage = []; renderStage(); $("aap").hidden = true; $("aa").setAttribute("aria-expanded", "false");
-  $("t").value = ""; $("d").value = ""; $("r").value = ""; $("t").focus();
+  $("t").value = ""; $("d").value = ""; $("r").value = ""; addOpen(); $("t").focus();
   if (staged.length) {
     status("Uploading…"); const list = [];
     for (const x of staged) { const a = x.kind === "file" ? await uploadFile(x.file) : x; if (a) list.push(a); }
@@ -367,20 +377,36 @@ $("add").addEventListener("submit", async e => {
   await run(sb.from("tasks").insert(row)); loadAll();
 });
 
-// ---------- inbox ----------
+// ---------- notes to sort (the inbox) ----------
+// Saves a note or screenshot to sort later. Returns true once it's saved.
+async function saveNote(body, file){
+  let image_path = null;
+  if (file) {
+    status("Saving…");
+    image_path = crypto.randomUUID() + "." + ((file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g,"") || "png");
+    const { error } = await sb.storage.from("inbox").upload(image_path, file, { contentType: file.type || "image/png" });
+    if (error) { fail(error); return false; }
+    status("");
+  }
+  return !!await run(sb.from("inbox").insert({ body, image_path }));
+}
+async function noteFromToday(file){
+  const body = $("t").value.trim();
+  if (!await saveNote(body, file)) return;
+  $("t").value = ""; quickHint(); addOpen();
+  toast("Saved to sort later"); loadAll();
+}
+// With words typed, Note saves them. With nothing typed, it opens the page for a longer note.
+$("tnote").addEventListener("click", () => { if ($("t").value.trim()) noteFromToday(null); else { showView("inbox"); $("inb").focus(); } });
+$("tshot").addEventListener("change", () => { const f = $("tshot").files[0]; $("tshot").value = ""; if (f) noteFromToday(f); });
+$("tosort").addEventListener("click", () => showView("inbox"));
+$("inback").addEventListener("click", () => showView("board"));
 $("inf-file").addEventListener("change", () => { $("fname").textContent = $("inf-file").files[0]?.name || ""; });
 $("inf").addEventListener("submit", async e => {
   e.preventDefault();
   const body = $("inb").value.trim(), file = $("inf-file").files[0];
   if (!body && !file) return;
-  status("Saving…");
-  let image_path = null;
-  if (file) {
-    image_path = crypto.randomUUID() + "." + ((file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g,"") || "png");
-    const { error } = await sb.storage.from("inbox").upload(image_path, file, { contentType: file.type || "image/png" });
-    if (error) { fail(error); return; }
-  }
-  await run(sb.from("inbox").insert({ body, image_path }));
+  if (!await saveNote(body, file)) return;
   $("inb").value = ""; $("inf-file").value = ""; $("fname").textContent = "";
   loadAll();
 });
@@ -393,7 +419,7 @@ async function signed(path){
 }
 function renderInbox(){
   const n = S.inbox.length;
-  $("inn").hidden = !n; $("inn").textContent = n;
+  $("tosort").hidden = !n; $("inn").textContent = `${n} note${n === 1 ? "" : "s"} to sort`;
   $("inlist").innerHTML = n ? S.inbox.map(i => {
     const conv = S.converting === i.id;
     const first = (i.body || "").split("\n")[0].slice(0,120);
@@ -407,10 +433,10 @@ ${conv ? `<div class="conv edit">
 <label>Who<select class="cv-o">${opts(WHO,"Both")}</select></label>
 <label>Due<input type="date" class="cv-d"></label>
 <label>Repeats<select class="cv-r">${ropts("")}</select></label></div>
-<div class="acts"><button type="button" class="cv-cancel">Cancel</button><button type="button" class="cv-save" style="background:var(--ink);color:var(--bg)">Add to board</button></div></div>`
+<div class="acts"><button type="button" class="cv-cancel">Cancel</button><button type="button" class="cv-save" style="background:var(--ink);color:var(--bg)">Add to-do</button></div></div>`
 : `<div class="row"><button type="button" class="cv-go">Make it a to-do</button><button type="button" class="sec cv-clear">Clear</button></div>`}
 </li>`;
-  }).join("") : `<li class="empty">Inbox is empty.</li>`;
+  }).join("") : `<li class="empty">Nothing to sort.</li>`;
   for (const img of $("inlist").querySelectorAll("img[data-path]")) signed(img.dataset.path).then(u => { if (u.startsWith("https://")) img.src = u; });
 }
 async function clearInbox(i, keepImage){
@@ -431,7 +457,7 @@ $("inlist").addEventListener("click", async e => {
     S.converting = null; document.activeElement?.blur();
     if (!await run(sb.from("tasks").insert(row))) return;
     await clearInbox(i, true);
-    toast("Added to the board"); loadAll();
+    toast("Added to " + row.area); loadAll();
   }
 });
 
@@ -496,8 +522,7 @@ async function removeAtt(id, i){
 }
 function openAttach(id){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
-  S.open = id; if (!t.checklist) { $("c3").closest("details").open = true; $("kdone").open = true; }
-  document.activeElement?.blur(); renderAll();
+  S.open = id; document.activeElement?.blur(); renderAll(); unfold(taskEl(id));
   taskEl(id, ".attbox")?.scrollIntoView({ block:"center", behavior:"smooth" });
 }
 // Links and files picked while adding a new to-do.
@@ -517,48 +542,113 @@ $("aaf").addEventListener("change", () => { for (const f of $("aaf").files) S.st
 $("aas").addEventListener("click", e => { const x = e.target.closest(".att-x"); if (x) { S.stage.splice(Number(x.dataset.i), 1); renderStage(); } });
 
 // ---------- checklists ----------
-// Any checklist with "address" in its name shows under New house > Moving instead of the Lists tab.
+// Any checklist with "address" in its name shows under New house > Moving > Address updates.
 const isAddr = name => /\baddress/i.test(name || "");
-// Baby and Eshaan checklists show under Kids. A checklist belongs to a child when most of its items have that area.
 const KIDS = ["Eshaan","Baby"];
-const newKid = {};   // checklists started in Kids that have no items yet
-function kidOf(name){
-  const its = S.tasks.filter(t => t.checklist === name);
-  if (its.length) return KIDS.find(k => its.filter(t => t.area === k).length * 2 > its.length) || null;
-  return newKid[name] || (/\b(baby|newborn|hospital bag|nursery)\b/i.test(name) ? "Baby" : /\beshaan\b/i.test(name) ? "Eshaan" : null);
+const newArea = {};   // checklists just started that have no items yet
+// A checklist belongs to the area most of its items have.
+function listArea(name){
+  const n = {}; for (const t of S.tasks) if (t.checklist === name) n[t.area] = (n[t.area] || 0) + 1;
+  const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return top ? (AREAS.some(x => x[0] === top) ? top : "Home & help") : newArea[name] || (isAddr(name) ? "Moving" : "Home & help");
 }
+const listNames = () => [...new Set([...S.tasks.filter(t => t.checklist).map(t => t.checklist), ...S.newLists])].sort((a, b) => a.localeCompare(b));
 function listHtml(name){
   const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || (a.due||"9999").localeCompare(b.due||"9999") || a.title.localeCompare(b.title));
   const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
-  return `<section class="list" data-list="${esc(name)}">
-<h2>${esc(name)} <small>${done} of ${items.length}</small></h2>
-<div class="bar"><i style="width:${pct}%"></i></div>
+  return `<section class="list lf" data-list="${esc(name)}"><details${isAddr(name) || S.openLists.has(name) ? " open" : ""}>
+<summary><b>${esc(name)}</b><small>${done} of ${items.length}</small><span class="bar"><i style="width:${pct}%"></i></span></summary>
 <ul>${items.map(row).join("")}</ul>
 <form class="row additem"><input placeholder="Add to ${esc(name)}" aria-label="Add to ${esc(name)}"><button>Add</button></form>
-</section>`;
+</details></section>`;
 }
+document.addEventListener("toggle", e => {
+  const l = e.target.closest?.(".lf"); if (!l) return;
+  if (e.target.open) S.openLists.add(l.dataset.list); else S.openLists.delete(l.dataset.list);
+}, true);
 function renderLists(){
-  const names = [...new Set([...S.tasks.filter(t => t.checklist).map(t => t.checklist), ...S.newLists])];
-  const addr = names.filter(isAddr), rest = names.filter(n => !isAddr(n) && !kidOf(n));
-  $("klists").innerHTML = names.filter(n => !isAddr(n) && kidOf(n) === S.kid).map(listHtml).join("");
-  $("lists").innerHTML = rest.map(listHtml).join("") || `<p class="empty">No checklists yet.</p>`;
+  const names = listNames(), addr = names.filter(isAddr);
+  $("klists").innerHTML = names.filter(n => !isAddr(n) && listArea(n) === S.kid).map(listHtml).join("");
   $("addrlists").innerHTML = (addr.length ? addr : ["Address updates"]).map(listHtml).join("");
-  fillFiles($("lists")); fillFiles($("addrlists")); fillFiles($("klists"));
+  fillFiles($("addrlists")); fillFiles($("klists"));
 }
-for (const root of [$("lists"), $("addrlists"), $("klists")]) root.addEventListener("submit", async e => {
+document.addEventListener("submit", async e => {
+  if (!e.target.matches(".additem")) return;
   e.preventDefault();
   const sec = e.target.closest(".list"), inp = e.target.querySelector("input"), title = inp.value.trim(); if (!title) return;
-  const name = sec.dataset.list, sample = S.tasks.find(t => t.checklist === name);
+  const name = sec.dataset.list, sample = S.tasks.find(t => t.checklist === name), area = listArea(name);
   inp.value = "";
-  await run(sb.from("tasks").insert({ title, checklist: name, area: sample?.area || (isAddr(name) ? "Move" : kidOf(name) || "Home & help"), owner: sample?.owner || "Both" }));
+  await run(sb.from("tasks").insert({ title, checklist: name, area, owner: sample?.owner || "Both" }));
   S.newLists = S.newLists.filter(n => n !== name); loadAll();
 });
-$("nl").addEventListener("submit", e => {
-  e.preventDefault(); const n = $("nln").value.trim(); if (!n) return;
-  if (!S.newLists.includes(n)) S.newLists.push(n); $("nln").value = ""; renderLists();
-  if (isAddr(n)) { showView("reno"); showR("address"); }
-  else if (kidOf(n)) { showKid(kidOf(n)); showView("kids"); }
-});
+// Starts an empty checklist in a section. Names are shared across the app, so each one can be used once.
+function startList(n, area, root){
+  if (S.tasks.some(t => t.checklist === n)) { status(`There's already a checklist called ${n}.`); return; }
+  status(""); newArea[n] = area; if (!S.newLists.includes(n)) S.newLists.push(n);
+  S.openLists.add(n); renderLists(); renderTopics();
+  if (isAddr(n)) { showView("reno"); showR("address"); root = $("addrlists"); }
+  root.querySelector(`[data-list="${CSS.escape(n)}"] .additem input`)?.focus();
+}
+
+// ---------- sections: one block of to-dos, checklists and people per area ----------
+// Kids has its own page (it also holds the delivery plan). People come from Contacts by group.
+const PEOPLE = { "Purchase":["House purchase","Lenders","Inspectors"], "Moving":["Movers and home help"], "Renovation":["Contractors"], "Eshaan":["Preschools and care"], "Baby":["Doctors and hospital"], "Home & help":["Movers and home help"] };
+const TOPICS = { "todo-purchase":"Purchase", "todo-moving":"Moving", "todo-renovation":"Renovation", "todo-home":"Home & help", "todo-money":"Money & admin", "todo-work":"Work handoff" };
+const topicEl = (id, part) => $("r-" + id).querySelector("." + part);
+for (const [id, area] of Object.entries(TOPICS)) {
+  const root = $("r-" + id);
+  root.innerHTML = `<section class="list"><h2>To-dos <small class="tp-n"></small></h2>
+<form class="row kadd tp-add"><input autocomplete="off" placeholder="Add a to-do, e.g. Call Friday" aria-label="New to-do for ${esc(area)}"><button>Add</button></form>
+<ul class="tp-open"></ul>
+<details class="tp-done"><summary>Done (<span class="tp-dn">0</span>)</summary><ul class="tp-donel"></ul></details></section>
+<h2>Lists</h2><div class="tp-lists"></div>
+<form class="row card tp-newlist"><input placeholder="New checklist name" aria-label="New checklist name for ${esc(area)}"><button>Start a checklist</button></form>
+${PEOPLE[area] ? `<section class="list"><h2>People</h2><div class="tp-people"></div><div class="row"><button type="button" class="sec tp-person">+ Add a contact</button></div></section>` : ""}`;
+  root.querySelector(".tp-add").addEventListener("submit", e => { e.preventDefault(); const i = e.target.querySelector("input"), v = i.value.trim(); i.value = ""; if (v) addTo(area, v); });
+  root.querySelector(".tp-newlist").addEventListener("submit", e => { e.preventDefault(); const i = e.target.querySelector("input"), n = i.value.trim(); i.value = ""; if (n) startList(n, area, root); });
+  root.querySelector(".tp-person")?.addEventListener("click", () => { showView("contacts"); newContact(PEOPLE[area][0]); });
+  root.querySelector(".tp-people")?.addEventListener("click", openPerson);
+}
+async function addTo(area, typed){
+  const q = quick(typed);
+  await run(sb.from("tasks").insert({ title: q.big ? typed : q.title || typed, area, owner: q.owner || "Both", due: q.due || null, recur:"" })); loadAll();
+}
+function openPerson(e){ const card = e.target.closest(".ctn") && e.target.closest(".ct"); if (card) card.dataset.id.startsWith("bid:") ? goTo("bid", card.dataset.id.slice(4)) : goTo("contact", card.dataset.id); }
+function peopleHtml(area){
+  const l = [...S.contacts, ...bidContacts()].filter(c => PEOPLE[area].includes(c.grp)).sort((a, b) => a.name.localeCompare(b.name));
+  return l.length ? l.map(c => contactCard(c, [], false)).join("") : S.contactsMissing ? CTSETUP : `<p class="empty">People you add to Contacts under ${PEOPLE[area].join(", ")} show here.</p>`;
+}
+function areaTasks(area){
+  const mine = S.tasks.filter(t => !t.checklist && t.area === area);
+  return [mine.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title)),
+    mine.filter(t => t.done).sort((a, b) => String(b.done_at || "").localeCompare(String(a.done_at || "")))];
+}
+function renderTopics(){
+  const names = listNames().filter(n => !isAddr(n));
+  for (const [id, area] of Object.entries(TOPICS)) {
+    const [open, done] = areaTasks(area), lists = names.filter(n => listArea(n) === area);
+    topicEl(id, "tp-n").textContent = open.length;
+    topicEl(id, "tp-open").innerHTML = open.map(row).join("") || `<li class="empty">Nothing here.</li>`;
+    topicEl(id, "tp-donel").innerHTML = done.slice(0, 50).map(row).join("");
+    topicEl(id, "tp-dn").textContent = done.length; topicEl(id, "tp-done").hidden = !done.length;
+    topicEl(id, "tp-lists").innerHTML = lists.map(listHtml).join("") || `<p class="empty">No checklists here yet.</p>`;
+    if (PEOPLE[area]) { topicEl(id, "tp-people").innerHTML = peopleHtml(area); $("r-" + id).querySelector(".tp-person").hidden = S.contactsMissing; }
+    fillFiles($("r-" + id));
+  }
+}
+// Household holds everyday home, money and work.
+function showHousehold(area){
+  S.hh = area;
+  for (const x of $("hseg").children) x.setAttribute("aria-pressed", x.dataset.h === area);
+  for (const [id, a] of Object.entries(TOPICS)) if (["Home & help","Money & admin","Work handoff"].includes(a)) $("r-" + id).hidden = a !== area;
+}
+$("hseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showHousehold(b.dataset.h); });
+// Opens the page an area lives on.
+function showArea(area){
+  if (KIDS.includes(area)) { showKid(area); showView("kids"); return; }
+  const id = Object.keys(TOPICS).find(k => TOPICS[k] === area) || "todo-home";
+  if (RVIEWS.includes(id)) { showView("reno"); showR(id); } else { showView("house"); showHousehold(TOPICS[id]); }
+}
 
 // ---------- renovation ----------
 const ITEMS = [
@@ -575,12 +665,13 @@ const BSTAT = ["Invited","Walkthrough","Bid received","Declined","Selected"];
 const num = v => (v === null || v === undefined || v === "") ? null : Number(v);
 const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === item) || {};
 
-// The house tab has three sections; Moving and Renovation each hold a few views. showR takes a view name.
+// The house tab has three sections, each with its to-dos first and then its own views. showR takes a view name.
 const RGROUPS = {
-  purchase: [["purchase","Purchase"]],
-  moving: [["boxes","Boxes"],["address","Address updates"]],
-  renovation: [["bids","Bids"],["compare","Compare"],["package","Package"],["buys","Purchases"]]
+  purchase: [["todo-purchase","To-dos"],["purchase","Notes and documents"]],
+  moving: [["todo-moving","To-dos"],["boxes","Boxes"],["address","Address updates"]],
+  renovation: [["todo-renovation","To-dos"],["bids","Bids"],["compare","Compare"],["package","Package"],["buys","Purchases"]]
 };
+const RVIEWS = Object.values(RGROUPS).flat().map(([v]) => v);
 const rlast = {};
 function showR(r){
   S.rview = r;
@@ -589,13 +680,13 @@ function showR(r){
   for (const x of $("rseg").children) x.setAttribute("aria-pressed", x.dataset.g === g);
   $("rsub").hidden = views.length < 2;
   $("rsub").innerHTML = views.map(([v, label]) => `<button type="button" data-r="${v}" aria-pressed="${v === r}">${label}</button>`).join("");
-  for (const [v] of Object.values(RGROUPS).flat()) $("r-"+v).hidden = v !== r;
+  for (const v of RVIEWS) $("r-"+v).hidden = v !== r;
 }
 $("rseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showR(rlast[b.dataset.g] || RGROUPS[b.dataset.g][0][0]); });
 $("rsub").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showR(b.dataset.r); });
 
 // The house tab's name lives in the private database (docs row "house-name"), so the address never lands on GitHub.
-function renderHouseName(){ $("renotab").textContent = S.docs.find(d => d.id === "house-name")?.title || "New house"; }
+function renderHouseName(){ $("renotab").textContent = S.docs.find(d => d.id === "house-name")?.title || "New house"; renderTitle(); }
 $("rname").addEventListener("click", async () => {
   const cur = $("renotab").textContent, v = prompt("Name for this tab", cur);
   if (v === null || !v.trim() || v.trim() === cur) return;
@@ -1388,7 +1479,9 @@ function renderKids(){
   const due = S.dates.find(d => /\bdue date\b/i.test(d.label)) || S.dates.find(d => /\bbaby\b/i.test(d.label));
   $("kdue").hidden = !baby || !due;
   if (due) { const n = days(due.date), w = Math.floor(n / 7), r = n % 7; $("kdue").innerHTML = n > 0 ? `<b>${w ? `${w} week${w === 1 ? "" : "s"}${r ? `, ${r} day${r === 1 ? "" : "s"}` : ""}` : `${n} day${n === 1 ? "" : "s"}`}</b> to ${esc(due.label)}, ${esc(fmt(due.date))}` : `<b>${esc(due.label)}</b> ${n === 0 ? "is today" : "was " + esc(fmt(due.date))}`; }
-  $("kplan").hidden = !baby; $("kpeople").hidden = baby;
+  $("kplan").hidden = !baby;
+  $("kpeopleh").textContent = PEOPLE[S.kid][0]; $("kpadd").textContent = baby ? "+ Add a doctor or hospital" : "+ Add a school or carer"; $("kpadd").hidden = S.contactsMissing;
+  $("kpeoplel").innerHTML = peopleHtml(S.kid);
   if (baby) {
     $("kplann").textContent = `${PLAN.filter(([k]) => planDoc(k)?.body.trim()).length} of ${PLAN.length} filled in`;
     $("kplanl").innerHTML = PLAN.map(([k, label, hint]) => {
@@ -1396,13 +1489,8 @@ function renderKids(){
       if (S.planEdit === k) return `<form class="pl edit" data-k="${k}"><label>${esc(label)}<textarea rows="3" placeholder="${esc(hint)}">${esc(v)}</textarea></label><div class="acts"><button type="button" class="pl-x">Cancel</button><button class="pl-s">Save</button></div></form>`;
       return `<div class="pl" data-k="${k}"><button type="button" class="pl-go" aria-label="Edit: ${esc(label)}"><b>${esc(label)}</b><span class="pl-e">${v ? "Edit" : "Add"}</span></button><p class="${v ? "" : "mut"}">${v ? telText(v) : esc(hint)}</p></div>`;
     }).join("");
-  } else {
-    const l = S.contacts.filter(c => c.grp === "Preschools and care").sort((a, b) => a.name.localeCompare(b.name));
-    $("kpeoplel").innerHTML = S.contactsMissing ? CTSETUP : l.length ? l.map(c => contactCard(c, [], false)).join("") : `<p class="empty">Schools and carers you add to Contacts show here.</p>`;
   }
-  const mine = S.tasks.filter(t => !t.checklist && t.area === S.kid);
-  const open = mine.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title));
-  const done = mine.filter(t => t.done).sort((a, b) => String(b.done_at || "").localeCompare(String(a.done_at || "")));
+  const [open, done] = areaTasks(S.kid);
   $("ktn").textContent = open.length;
   $("ktasks").innerHTML = open.length ? open.map(row).join("") : `<li class="empty">Nothing here.</li>`;
   $("kdonel").innerHTML = done.slice(0, 50).map(row).join(""); $("kdn").textContent = done.length; $("kdone").hidden = !done.length;
@@ -1423,16 +1511,13 @@ $("kplanl").addEventListener("submit", async e => {
 });
 $("kadd").addEventListener("submit", async e => {
   e.preventDefault(); const typed = $("kt").value.trim(); if (!typed) return;
-  const q = quick(typed); $("kt").value = "";
-  await run(sb.from("tasks").insert({ title: q.big ? typed : q.title || typed, area: S.kid, owner: q.owner || "Both", due: q.due || null, recur:"" })); loadAll();
+  $("kt").value = ""; addTo(S.kid, typed);
 });
 $("knl").addEventListener("submit", e => {
-  e.preventDefault(); const n = $("knln").value.trim(); if (!n) return; $("knln").value = "";
-  if (S.tasks.some(t => t.checklist === n)) { status(`There's already a checklist called ${n}.`); return; }
-  status(""); newKid[n] = S.kid; if (!S.newLists.includes(n)) S.newLists.push(n);
-  renderLists(); $("klists").querySelector(`[data-list="${CSS.escape(n)}"] input`)?.focus();
+  e.preventDefault(); const n = $("knln").value.trim(); $("knln").value = "";
+  if (n) startList(n, S.kid, $("klists"));
 });
-$("kpadd").addEventListener("click", () => { showView("contacts"); newContact("Preschools and care"); });
+$("kpadd").addEventListener("click", () => { showView("contacts"); newContact(PEOPLE[S.kid][0]); });
 
 // ---------- contacts ----------
 const CGROUPS = ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
@@ -1515,7 +1600,7 @@ $("contacts").addEventListener("change", async e => {
   c[k] = e.target.value.trim();
   await run(sb.from("contacts").update({ [k]: c[k] }).eq("id", c.id));
 });
-$("kpeoplel").addEventListener("click", e => { const card = e.target.closest(".ctn") && e.target.closest(".ct"); if (card) goTo("contact", card.dataset.id); });
+$("kpeoplel").addEventListener("click", openPerson);
 
 // ---------- renovation purchases ----------
 const BGROUPS = ["Lighting and electrical","Plumbing fixtures","Tile","Flooring","Windows and doors","Siding","Appliances","Other"];
@@ -1605,7 +1690,7 @@ function searchAll(q){
   add("To-dos", S.tasks.filter(t => !t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:tdesc(t), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Checklists", S.tasks.filter(t => t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:t.checklist + (t.done ? " · Done" : ""), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Big dates", S.dates.filter(d => has([d.label], ws)).map(d => ({ k:"date", id:d.id, t:d.label, d:fmt(d.date) })));
-  add("Inbox", S.inbox.filter(i => has([i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
+  add("Notes to sort", S.inbox.filter(i => has([i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
   const house = $("renotab").textContent;
   const docHits = [];
   for (const [id, view, name] of [["purchase", "purchase", "Purchase notes"], ["reno-package", "package", "Bid package"]]) {
@@ -1640,7 +1725,7 @@ function searchAll(q){
 function renderSearch(){
   const q = S.sq.trim(), ws = words(q), res = searchAll(q), n = res.reduce((s, [, l]) => s + l.length, 0);
   $("sqsum").textContent = !q ? "" : n ? `${n} match${n === 1 ? "" : "es"}` : `Nothing in Home base matches "${q}".`;
-  $("sres").innerHTML = !q ? `<p class="hint">Search to-dos, checklists, the inbox, big dates, house notes and documents, contacts, contractors, renovation purchases, the delivery plan, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
+  $("sres").innerHTML = !q ? `<p class="hint">Search to-dos, checklists, notes to sort, big dates, house notes and documents, contacts, contractors, renovation purchases, the delivery plan, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
     `<li><button type="button" class="sr${r.done ? " done" : ""}" data-k="${esc(r.k)}" data-id="${esc(r.id)}"><b>${mark(r.t, ws)}</b>${r.d ? `<span class="srd">${mark(r.d, ws)}</span>` : ""}${r.x ? `<span class="srx">${mark(r.x, ws)}</span>` : ""}</button></li>`).join("")}</ul>${list.length > 25 ? `<p class="hint">and ${list.length - 25} more. Add another word to narrow it down.</p>` : ""}</section>`).join("");
 }
 function openSearch(){ $("srch").hidden = false; document.body.classList.add("sopen"); $("sq").value = S.sq; renderSearch(); $("sq").focus(); $("sq").select(); }
@@ -1652,10 +1737,9 @@ function goTo(k, id){
   if (k === "task") {
     const t = S.tasks.find(x => x.id === id); if (!t) return;
     if (isAddr(t.checklist)) { showView("reno"); showR("address"); }
-    else if (t.checklist && kidOf(t.checklist)) { showKid(kidOf(t.checklist)); showView("kids"); }
-    else showView(t.checklist ? "lists" : "board");
-    if (!t.checklist) { S.who = "All"; S.area = "All"; chips(); if (t.done) $("c3").closest("details").open = true; }
-    S.open = id; renderAll(); flash(taskEl(id));
+    else showArea(t.checklist ? listArea(t.checklist) : t.area);
+    if (t.checklist) S.openLists.add(t.checklist);
+    S.open = id; renderAll(); unfold(taskEl(id)); flash(taskEl(id));
   } else if (k === "date") { showView("board"); scrollTo(0, 0); flash(q1(`.dt [data-id="${CSS.escape(id)}"]`)?.closest(".dt") || q1(`.dt[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "inbox") { showView("inbox"); flash(q1(`.inb[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "reno") { showView("reno"); showR(id); }
@@ -1691,7 +1775,9 @@ document.addEventListener("keydown", e => {
   if (started && $("srch").hidden && ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); openSearch(); }
 });
 
-showKid(S.kid);
+showKid(S.kid); showHousehold(S.hh); showR(S.rview);
+// Phones start with the later to-dos folded away; wide screens have room for all three columns.
+for (const id of ["f1","f2"]) $(id).open = matchMedia("(min-width:901px)").matches;
 
 // ---------- offline shell ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
