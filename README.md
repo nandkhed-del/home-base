@@ -29,7 +29,6 @@ A shared family app: to-dos by section, countdown to big dates, screenshots and 
 - **Today:** big dates, then what's due this week and overdue. **Next 30 days** and **Later or no date** fold open below. Every to-do from every section shows here, plus any checklist item that has a due date. Add a to-do with area, who and due date (the boxes appear once you start typing on a phone). Or just type it in plain words, like "Inspection Dec 28", "Aditya call lender tomorrow" or "Pay property tax by 4/10": the app pulls out the date, the person and the area, and shows what it understood under the box before you tap Add. Anything you pick yourself in the menus wins. Tap a to-do to edit it. Set "Repeats" and a new one appears when you tick it off.
 - **Links and files:** tap 📎 Attach when adding a to-do, or open a to-do to add a link or file. When you tick one off, tap "Add link or file" to attach a receipt or confirmation.
 - **Notes to sort:** on Today, **📝 Note** saves what you typed and **📷 Photo** saves a screenshot or picture, to deal with later. The yellow strip shows how many are waiting. Open it and tap "Make it a to-do".
-- **Suggestions from email:** if the drop-off slot is set up, a morning email sweep can leave suggested to-dos in Notes to sort, with the area, who and due date filled in. Nothing reaches your list until you tap "Make it a to-do". The sweep can only add notes; it can't read or change anything in the app.
 - **Sections:** every to-do and checklist has one area, and each area has a page with its to-dos, checklists and people from Contacts. Purchase, Moving and Renovation are in the house tab, Eshaan and Baby are in Kids, and Home, Money and Work are in **Household**. Change a to-do's area to move it. A checklist lives where most of its items are.
 - **Kids:** split into **Eshaan** and **Baby**. Each shows that child's to-dos (the same ones as on Today) and checklists. Baby also has the **Delivery plan**: who has Eshaan, the backup, who to call and where to go. Eshaan also has preschools and carers from Contacts.
 - **Contacts:** tap 📞 at the top from any screen. Tap Call, Text or Email, or tap a name to change it. Contractors on the Bids screen show here too, so there is only one place to update them.
@@ -58,8 +57,10 @@ In Supabase, open **SQL Editor > New query**, paste the block that starts with `
 ## Adding Holidays to an existing install
 In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Holidays` at the end of `schema.sql`, and click **Run**. Only run that block. Then set each person's first name in **Table Editor > members** (the new `name` column), so the app can say "Keep secret from …".
 
-## Adding the email drop-off slot to an existing install
-In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Drop-off slot` at the end of `schema.sql`, and click **Run**. Then add a key: make up a long random one, store only its hash with `insert into dropoff.keys (key_hash) values (encode(sha256(convert_to('YOUR-KEY','UTF8')),'hex'));`, and give the key itself to the sweep. Never put the key on GitHub. To switch the slot off, run `delete from dropoff.keys;`.
+## Adding helper access to an existing install
+This lets an assistant, such as a scheduled email sweep, read the app and add or change to-dos, dates, notes, documents, links, bids, boxes, contacts and purchases. It can't delete anything, and can't see gifts, holidays and birthdays, the members list, the old payments log or stored files.
+
+In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Helper access` at the end of `schema.sql`, and click **Run**. Then make up a long random key and store only its hash: `insert into helper.keys (key_hash) values (encode(sha256(convert_to('YOUR-KEY','UTF8')),'hex'));`. Give the key itself to the assistant and never put it on GitHub. Every change is recorded in `helper.log`. To switch it off, run `delete from helper.keys;`.
 
 ## Adding someone else
 Add their email to the `members` table in Supabase (Table Editor > members > Insert row).

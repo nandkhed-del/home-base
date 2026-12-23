@@ -257,39 +257,59 @@ do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'purchases') then alter publication supabase_realtime add table purchases; end if;
 end $$;
 
--- Drop-off slot: lets the morning email sweep leave suggestions in Notes to sort, and nothing else.
--- The sweep has a key, not a sign-in. The key can only call drop_notes(), which adds notes and answers with a count.
--- It can't read, change or delete anything. Only a scrambled (hashed) copy of the key is kept, and never on GitHub.
--- To switch the slot off: delete from dropoff.keys;
-alter table inbox add column if not exists suggest jsonb;  -- {"title","area","owner","due"} to fill in the to-do form
-alter table inbox add column if not exists src text;       -- where it came from, e.g. gmail:<message id>
-create schema if not exists dropoff;                       -- not reachable from the app or the web
-create table if not exists dropoff.keys (key_hash text primary key, label text not null default '', created_at timestamptz not null default now());
-create table if not exists dropoff.seen (src text primary key, at timestamptz not null default now());
-revoke all on schema dropoff from public;
-create or replace function drop_notes(key text, items jsonb) returns int
-language plpgsql security definer set search_path = '' as $$
-declare i jsonb; s text; n int := 0; d text;
+-- Helper access: lets an assistant (such as a scheduled email sweep) read the app and add or change things.
+-- It uses a key, not a sign-in. Only a scrambled (hashed) copy of the key is kept here, and never on GitHub.
+-- It can't delete anything, and can't see gifts, holidays and birthdays, the members list, the old payments log or stored files.
+-- Every change is recorded in helper.log with how the row looked before.
+-- To switch it off: delete from helper.keys;
+create schema if not exists helper;                        -- not reachable from the app or the web
+revoke all on schema helper from public;
+create table if not exists helper.keys (key_hash text primary key, label text not null default '', created_at timestamptz not null default now());
+create table if not exists helper.log (id bigint generated always as identity primary key, at timestamptz not null default now(), tbl text not null, op text not null, row_id text, before jsonb, after jsonb);
+create or replace function helper.check_key(key text) returns void language plpgsql stable set search_path = '' as $$
 begin
-  if not exists (select 1 from dropoff.keys k where k.key_hash = encode(sha256(convert_to(coalesce(key, ''), 'UTF8')), 'hex')) then
+  if not exists (select 1 from helper.keys k where k.key_hash = encode(sha256(convert_to(coalesce(key, ''), 'UTF8')), 'hex')) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if items is null or jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 20 then raise exception 'send a list of up to 20 items'; end if;
-  perform pg_advisory_xact_lock(hashtext('drop_notes'));
-  if (select count(*) from dropoff.seen where at > now() - interval '1 day') + jsonb_array_length(items) > 60 then raise exception 'too many today'; end if;
-  for i in select value from jsonb_array_elements(items) loop
-    s := left(i ->> 'src', 200);
-    if coalesce(btrim(i ->> 'title'), '') = '' or coalesce(s, '') = '' then raise exception 'each item needs a title and a src'; end if;
-    insert into dropoff.seen (src) values (s) on conflict do nothing;
-    continue when not found;                                -- already dropped off once, even if it was cleared since
-    d := i ->> 'due';
-    if d is not null and d !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'due must be YYYY-MM-DD'; end if;
-    insert into public.inbox (body, src, suggest) values (
-      left(coalesce(i ->> 'notes', ''), 2000), s,
-      jsonb_build_object('title', left(btrim(i ->> 'title'), 200), 'area', left(i ->> 'area', 40), 'owner', left(i ->> 'owner', 40), 'due', d::date));
-    n := n + 1;
-  end loop;
-  return n;
 end $$;
-revoke all on function drop_notes(text, jsonb) from public;
-grant execute on function drop_notes(text, jsonb) to anon;
+-- Everything the helper may see, one list per table. "added_src" is every source it has already added, even if deleted since.
+create or replace function helper_read(key text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare t text; rows jsonb; res jsonb := '{}';
+begin
+  perform helper.check_key(key);
+  foreach t in array array['tasks','dates','inbox','docs','links','bids','bid_lines','boxes','contacts','purchases'] loop
+    execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]'') from public.%I x', t) into rows;
+    res := res || jsonb_build_object(t, rows);
+  end loop;
+  return res || jsonb_build_object('added_src', (select coalesce(jsonb_agg(distinct l.after ->> 'src'), '[]') from helper.log l where l.op = 'add' and l.after ->> 'src' is not null));
+end $$;
+-- changes: [{"table":"tasks","op":"add","row":{...}}, {"table":"tasks","op":"update","id":"...","row":{"done":true}}]. All are saved, or none.
+create or replace function helper_change(key text, changes jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare c jsonb; r jsonb; t text; cols text; old jsonb; new jsonb; res jsonb := '[]';
+begin
+  perform helper.check_key(key);
+  if changes is null or jsonb_typeof(changes) <> 'array' or jsonb_array_length(changes) > 50 then raise exception 'send a list of up to 50 changes'; end if;
+  perform pg_advisory_xact_lock(hashtext('helper_change'));
+  if (select count(*) from helper.log where at > now() - interval '1 day') + jsonb_array_length(changes) > 300 then raise exception 'too many changes today'; end if;
+  for c in select value from jsonb_array_elements(changes) loop
+    t := c ->> 'table'; r := c -> 'row'; old := null; new := null;
+    if t is null or t <> all (array['tasks','dates','inbox','docs','links','bids','boxes','contacts','purchases']) then raise exception 'table not allowed: %', t; end if;
+    if r is null or jsonb_typeof(r) <> 'object' or r = '{}' then raise exception 'each change needs a row'; end if;
+    if exists (select 1 from jsonb_object_keys(r) k where (k = 'id' and not (t = 'docs' and c ->> 'op' = 'add')) or k in ('created_at','attachments','photos','image_path')
+        or not exists (select 1 from information_schema.columns i where i.table_schema = 'public' and i.table_name = t and i.column_name = k)) then
+      raise exception 'column not allowed in %', t; end if;
+    select string_agg(format('%I', k), ',') into cols from jsonb_object_keys(r) k;
+    if c ->> 'op' = 'add' then
+      execute format('insert into public.%1$I as x (%2$s) select %2$s from jsonb_populate_record(null::public.%1$I, $1) returning to_jsonb(x)', t, cols) into new using r;
+    elsif c ->> 'op' = 'update' then
+      execute format('select to_jsonb(x) from public.%I x where x.id::text = $1 for update', t) into old using c ->> 'id';
+      if old is null then raise exception 'nothing in % with that id', t; end if;
+      execute format('update public.%1$I x set (%2$s) = (select %2$s from jsonb_populate_record(null::public.%1$I, $1) p) where x.id::text = $2 returning to_jsonb(x)', t, cols) into new using r, c ->> 'id';
+    else raise exception 'op must be add or update'; end if;
+    insert into helper.log (tbl, op, row_id, before, after) values (t, c ->> 'op', new ->> 'id', old, new);
+    res := res || jsonb_build_array(new);
+  end loop;
+  return res;
+end $$;
+revoke all on function helper_read(text), helper_change(text, jsonb) from public;
+grant execute on function helper_read(text), helper_change(text, jsonb) to anon;
