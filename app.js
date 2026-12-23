@@ -514,7 +514,7 @@ $("aas").addEventListener("click", e => { const x = e.target.closest(".att-x"); 
 // Any checklist with "address" in its name shows under New house > Moving instead of the Lists tab.
 const isAddr = name => /\baddress/i.test(name || "");
 function listHtml(name){
-  const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || a.title.localeCompare(b.title));
+  const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || (a.due||"9999").localeCompare(b.due||"9999") || a.title.localeCompare(b.title));
   const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
   return `<section class="list" data-list="${esc(name)}">
 <h2>${esc(name)} <small>${done} of ${items.length}</small></h2>
