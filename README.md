@@ -58,6 +58,11 @@ In Supabase, open **SQL Editor > New query**, paste the block that starts with `
 ## Adding Holidays to an existing install
 In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Holidays` at the end of `schema.sql`, and click **Run**. Only run that block. Then set each person's first name in **Table Editor > members** (the new `name` column), so the app can say "Keep secret from …".
 
+## Adding helper access to an existing install
+This lets an assistant, such as a scheduled email sweep, read the app and add or change to-dos, dates, notes, documents, links, bids, boxes, contacts and purchases. It can't delete anything, and can't see gifts, holidays and birthdays, the members list, the old payments log or stored files.
+
+In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Helper access` at the end of `schema.sql`, and click **Run**. Then make up a long random key and store only its hash: `insert into helper.keys (key_hash) values (encode(sha256(convert_to('YOUR-KEY','UTF8')),'hex'));`. Give the key itself to the assistant and never put it on GitHub. Every change is recorded in `helper.log`. To switch it off, run `delete from helper.keys;`.
+
 ## Adding someone else
 Add their email to the `members` table in Supabase (Table Editor > members > Insert row).
 
