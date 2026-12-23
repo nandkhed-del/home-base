@@ -7,11 +7,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const pad = n => String(n).padStart(2,"0");
-const iso = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
-const parse = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
-const today = () => iso(new Date());
-const days = s => Math.round((parse(s) - parse(today())) / 864e5);
+const { pad, iso, parse, today, days, nextDue } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -24,14 +20,45 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null, cachedAt:null, bkFile:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
-function status(msg){ $("status").textContent = msg || ""; }
-function fail(e){ console.error(e); status("Something didn't save. Check your connection and try again."); }
-async function run(q){ const { data, error } = await q; if (error) { fail(error); return null; } return data ?? true; }
-function toast(msg, fn, label){ $("tm").textContent = msg; undoFn = fn; $("undo").textContent = label || "Undo"; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
+function status(msg, warn){ $("status").textContent = msg || ""; $("status").classList.toggle("warn", !!(msg && warn)); }
+// A change that didn't reach the database: say so in the pop-up (it shows wherever you've scrolled to),
+// then reload so the screen goes back to what was really saved.
+function fail(e){
+  console.error(e); status("");
+  failAt = 0; toast(navigator.onLine === false ? "You're offline, so that didn't save." : "That didn't save. Check your connection and try again."); failAt = Date.now();
+  if (started) { clearTimeout(reloadT); reloadT = setTimeout(loadAll, 300); }
+}
+async function run(q){
+  let r; try { r = await q; } catch (e) { r = { error: e }; }
+  if (r.error) { fail(r.error); return null; }
+  return r.data ?? true;
+}
+
+// ---------- the copy kept on this phone ----------
+// Each successful load is saved on the phone, so the app opens straight away and still shows everything
+// (the delivery plan and contacts above all) with no signal. It only ever holds what this person was allowed to load.
+const CACHE_KEY = "hb-cache";
+const CACHED = ["tasks","dates","inbox","bids","lines","docs","links","boxes","gifts","members","occs","contacts","buys","boxesMissing","giftsMissing","contactsMissing","buysMissing"];
+function clearCache(){ try { localStorage.removeItem(CACHE_KEY); } catch {} }
+function saveCache(){
+  try { const d = {}; for (const k of CACHED) d[k] = S[k]; localStorage.setItem(CACHE_KEY, JSON.stringify({ me: S.me, at: Date.now(), d })); }
+  catch { clearCache(); }
+}
+function readCache(me){
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); return c && c.d && c.me && (!me || c.me === me) ? c : null; } catch { return null; }
+}
+function useCache(c){ for (const k of CACHED) if (k in c.d) S[k] = c.d[k]; S.me = c.me; S.cachedAt = c.at; }
+function offlineNote(){
+  const when = S.cachedAt && new Date(S.cachedAt).toLocaleString(undefined, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" });
+  status(when ? `No connection. Showing what this phone saved on ${when}. Changes won't save until you're back online.` : "Couldn't load. Check your connection and try again.", true);
+}
+// A "that didn't save" message stays up: the "Done" or "Deleted" that would follow it is dropped.
+let failAt = 0;
+function toast(msg, fn, label){ if (Date.now() - failAt < 4000) return; $("tm").textContent = msg; undoFn = fn; $("undo").textContent = label || "Undo"; $("undo").hidden = !fn; $("toast").hidden = false; clearTimeout(tt); tt = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, 6000); }
 $("undo").addEventListener("click", () => { if (undoFn) undoFn(); undoFn = null; $("toast").hidden = true; });
 function editing(){ const a = document.activeElement; return a && a.closest && a.closest(".edit,.conv,.bid,#pform,.fdadd,.ocf"); }
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !editing()) renderAll(); }, 0));
@@ -64,34 +91,61 @@ $("gsign").addEventListener("click", async () => {
   const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } });
   if (error) $("lmsg").textContent = error.message;
 });
-$("out").addEventListener("click", () => sb.auth.signOut());
+$("out").addEventListener("click", () => { if (confirm("Sign out of Home base on this phone?")) { clearCache(); sb.auth.signOut(); } });
 
-sb.auth.onAuthStateChange((_ev, session) => { session ? start(session) : showLogin(); });
-function showLogin(){ if (chan) { sb.removeChannel(chan); chan = null; } $("app").hidden = true; $("login").hidden = false; $("lf").hidden = false; $("cf").hidden = true; $("lmsg").textContent = ""; }
+sb.auth.onAuthStateChange((ev, session) => {
+  if (session) { start(session); return; }
+  // With no signal the sign-in can't be renewed. Show the copy saved on this phone rather than the sign-in page.
+  const c = ev !== "SIGNED_OUT" && !started && readCache();
+  if (c) { startOffline(c); return; }
+  if (ev === "SIGNED_OUT") clearCache();
+  showLogin();
+});
+function startOffline(c){
+  useCache(c); $("login").hidden = true; $("app").hidden = false;
+  renderAll(); offlineNote(); resume();
+}
+// Back online (or the app was reopened): pick the sign-in back up. If it has really ended, go to the sign-in page.
+async function resume(){
+  if (started) { loadAll(); return; }
+  if ($("app").hidden) return;
+  let r; try { r = await sb.auth.getSession(); } catch (e) { r = { error: e }; }
+  if (r.data?.session) start(r.data.session); else if (!r.error) { clearCache(); showLogin(); }
+}
+addEventListener("online", resume);
+function showLogin(){ started = false; if (chan) { sb.removeChannel(chan); chan = null; } $("app").hidden = true; $("login").hidden = false; $("lf").hidden = false; $("cf").hidden = true; $("lmsg").textContent = ""; }
 
 let started = false;
 async function start(session){
   if (started) return; started = true;
   S.me = String(session.user.email || "").toLowerCase();
   $("login").hidden = true; $("app").hidden = false;
-  status("Loading…");
-  const me = await run(sb.from("members").select("email"));
-  if (!me || !me.length) { status(`${session.user.email} isn't on the household list. Add it to the members table in Supabase.`); started = false; return; }
+  $("whoami").textContent = "Signed in as " + S.me;
+  // Open on the copy saved on this phone, then bring in anything newer.
+  const c = readCache(S.me);
+  if (c) { useCache(c); renderAll(); } else { clearCache(); status("Loading…"); }
   await loadAll();
-  chan = sb.channel("home")
+  if (!chan) chan = sb.channel("home")
     .on("postgres_changes", { event:"*", schema:"public" }, () => { clearTimeout(reloadT); reloadT = setTimeout(loadAll, 300); })
     .subscribe();
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && started) loadAll(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resume(); });
 
 async function loadAll(){
-  const res = await Promise.all([
+  let res;
+  try { res = await Promise.all([
     sb.from("tasks").select("*"), sb.from("dates").select("*"),
     sb.from("inbox").select("*").order("created_at",{ascending:false}),
     sb.from("bids").select("*").order("created_at"), sb.from("bid_lines").select("*"), sb.from("docs").select("*"),
     sb.from("links").select("*")
-  ]);
-  const bad = res.find(r => r.error); if (bad) { fail(bad.error); return; }
+  ]); } catch (e) { res = [{ error: e }]; }
+  const bad = res.find(r => r.error);
+  if (bad) {
+    // No signal (or the load failed): fall back to the copy saved on this phone, which also undoes anything that didn't save.
+    console.error(bad.error);
+    const c = readCache(S.me); if (c) { useCache(c); renderAll(); takeJump(); }
+    offlineNote(); return;
+  }
   [S.tasks, S.dates, S.inbox, S.bids, S.lines, S.docs, S.links] = res.map(r => r.data);
   // "Move" was split into Purchase and Moving. Anything still saved as Move shows under Moving.
   for (const t of S.tasks) if (t.area === "Move") t.area = "Moving";
@@ -106,6 +160,10 @@ async function loadAll(){
   const [ct, by] = await Promise.all([sb.from("contacts").select("*"), sb.from("purchases").select("*")]);
   S.contactsMissing = !!ct.error; S.contacts = ct.data || []; S.buysMissing = !!by.error; S.buys = by.data || [];
   if (ct.error || by.error) console.warn(ct.error || by.error);
+  if (!mb.error && !S.members.length) { clearCache(); renderAll(); status(`${S.me} isn't on the household list. Add it to the members table in Supabase.`); return; }
+  // Keep this load on the phone, unless part of it failed and an earlier full copy is already there.
+  S.cachedAt = null;
+  if (![bx, gf, mb, oc, ct, by].some(r => r.error) || !readCache(S.me)) saveCache();
   status(""); renderAll(); takeJump();
 }
 
@@ -175,8 +233,10 @@ $("r").innerHTML = ropts("");
 function chips(){
   $("who").innerHTML = ["All",...WHO].map(v => `<button type="button" data-w="${esc(v)}" aria-pressed="${v===S.who}">${v==="All"?"Everyone":v==="Both"?"Shared":esc(v)}</button>`).join("");
 }
+// The filter stays as you left it on this phone.
+try { const w = localStorage.getItem("hb-who"); if (["All", ...WHO].includes(w)) S.who = w; } catch {}
 chips();
-$("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; chips(); renderBoard(); } });
+$("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; try { localStorage.setItem("hb-who", S.who); } catch {} chips(); renderBoard(); } });
 
 function row(t){
   const late = t.due && !t.done && days(t.due) < 0, open = S.open === t.id;
@@ -210,18 +270,6 @@ function renderBoard(){
   fillFiles($("v-board"));
 }
 
-function nextDue(t){
-  const d = parse(t.due || today());
-  const months = { monthly:1, quarterly:3, semiannual:6, yearly:12 }[t.recur];
-  if (t.recur === "weekly") d.setDate(d.getDate()+7);
-  else if (t.recur === "biweekly") d.setDate(d.getDate()+14);
-  else if (months) {
-    // Keep the same day of the month, or the last day if the month is shorter (Jan 31 -> Feb 28).
-    const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+months);
-    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth()+1, 0).getDate()));
-  }
-  return iso(d);
-}
 async function update(id, patch){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
   Object.assign(t, patch); renderAll();
@@ -232,7 +280,9 @@ async function toggleDone(id, done){
   await update(id, { done, done_at: done ? new Date().toISOString() : null });
   if (!done) return;
   const attach = () => openAttach(id), label = "Add link or file";
-  if (t.recur) {
+  // Unticking and ticking again must not add a second copy of the next one.
+  const same = x => x.id !== t.id && !x.done && x.recur === t.recur && x.title === t.title && x.area === t.area && (x.checklist || null) === (t.checklist || null);
+  if (t.recur && !S.tasks.some(same)) {
     const { id:_i, created_at:_c, done:_d, done_at:_da, ...rest } = t;
     const keep = "attachments" in t ? { attachments: atts(t).filter(a => a.when !== "done") } : {};
     await run(sb.from("tasks").insert({ ...rest, ...keep, due: nextDue(t), done:false }));
@@ -277,74 +327,8 @@ document.addEventListener("change", e => {
   }
 });
 
-// ---------- quick add: "BPG inspection Dec 28", "Aditya call lender tomorrow", "close date Feb 5" ----------
-const MON = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
-const WDAY = ["sun","mon","tue","wed","thu","fri","sat"];
-const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
-const ORD = "(\\d{1,2})(?:st|nd|rd|th)?";
-const LEAD = "(?:\\b(?:due|by|on|for|is|to|now)\\s+)*(?:the\\s+)?";
-const AREA_WORDS = [
-  ["Moving", /\b(movers?|moving|pack|unpack|boxes|utilities|address)\b/i],
-  ["Purchase", /\b(clos(e|ing)|escrow|inspect\w*|lender|loan|mortgage|apprais\w*|walk-?through|title|deposit|realtor|agent|homeowners)\b/i],
-  ["Renovation", /\b(contractor|construction|permit|reno\w*|demo|plumb\w*|electric\w*|cabinet\w*|tile|paint\w*|flooring)\b/i],
-  ["Baby", /\b(baby|pediatric\w*|ob|ultrasound|crib|hospital bag|diapers?)\b/i],
-  ["Eshaan", /\beshaan\b/i],
-  ["Money & admin", /\b(tax(es)?|bill|insurance|bank|renew\w*|invoice|irs|dmv|passport)\b/i],
-  ["Work handoff", /\b(handoff|leave|ooo)\b/i]
-];
-function future(y, m, d, yearGiven){
-  let dt = new Date(y, m, d);
-  if (dt.getMonth() !== m) return null;
-  if (!yearGiven && days(iso(dt)) < -7) dt = new Date(y + 1, m, d);
-  return iso(dt);
-}
-// Returns { date, rest } with the date words taken out of the text, or null.
-function readDate(text){
-  const now = new Date(), Y = now.getFullYear(), tries = [
-    [new RegExp(LEAD + "(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b", "i"), m => future(+m[1], +m[2]-1, +m[3], true)],
-    [new RegExp(LEAD + "(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?\\b", "i"), m => future(m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : Y, +m[1]-1, +m[2], !!m[3])],
-    [new RegExp(LEAD + MONTH_RE + "\\s+" + ORD + "(?:,?\\s+(\\d{4}))?\\b", "i"), m => future(m[3] ? +m[3] : Y, MON.indexOf(m[1].slice(0,3).toLowerCase()), +m[2], !!m[3])],
-    [new RegExp(LEAD + ORD + "\\s+(?:of\\s+)?" + MONTH_RE + "(?:,?\\s+(\\d{4}))?\\b", "i"), m => future(m[3] ? +m[3] : Y, MON.indexOf(m[2].slice(0,3).toLowerCase()), +m[1], !!m[3])],
-    [new RegExp(LEAD + "\\b(today|tonight)\\b", "i"), () => today()],
-    [new RegExp(LEAD + "\\btomorrow\\b", "i"), () => { const d = new Date(); d.setDate(d.getDate()+1); return iso(d); }],
-    [new RegExp(LEAD + "\\bin\\s+(\\d+)\\s+(day|week|month)s?\\b", "i"), m => { const d = new Date(), n = +m[1]; if (m[2][0] === "m") d.setMonth(d.getMonth()+n); else d.setDate(d.getDate() + n * (m[2][0] === "w" ? 7 : 1)); return iso(d); }],
-    [new RegExp(LEAD + "\\b(next\\s+)?(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\\b", "i"), m => { const d = new Date(), w = WDAY.indexOf(m[2].slice(0,3).toLowerCase()); let n = (w - d.getDay() + 7) % 7 || 7; if (m[1] && n < 7) n += 7; d.setDate(d.getDate()+n); return iso(d); }],
-    [new RegExp(LEAD + "\\bthe\\s+" + ORD + "\\b|\\b(?:on|by)\\s+the\\s+" + ORD + "\\b|\\b(\\d{1,2})(?:st|nd|rd|th)\\b", "i"), m => { const day = +(m[1] || m[2] || m[3]); const d = new Date(Y, now.getMonth(), day); if (d.getDate() !== day) return null; if (days(iso(d)) < 0) d.setMonth(d.getMonth() + 1); return d.getDate() === day ? iso(d) : null; }]
-  ];
-  for (const [re, fn] of tries) {
-    const m = text.match(re); if (!m) continue;
-    const date = fn(m); if (!date) continue;
-    const rest = (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).replace(/\s+/g, " ").replace(/\s+([,.;:])/g, "$1").replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "");
-    return { date, rest };
-  }
-  return null;
-}
-const stem = w => w.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
-const SKIP = new Set(["date","day","the","of","to","is","now","move","chan","set","upda","push","our","my"]);
-// "close date Feb 5" or "move closing to Feb 5" changes a big date whose name has every word you typed.
-function matchBigDate(rest){
-  const words = rest.replace(/^(move|change|set|update|push|reschedule)\s+/i, "").split(/[\s-]+/).filter(Boolean);
-  const key = words.map(stem).filter(w => w.length >= 2 && !SKIP.has(w));
-  if (!key.length || words.length > 4) return null;
-  const hits = S.dates.filter(d => { const lw = d.label.split(/[\s-]+/).map(stem); return key.every(k => lw.some(w => w.startsWith(k) || k.startsWith(w) && w.length >= 3)); });
-  return hits.length === 1 ? hits[0] : null;
-}
-// Works out what pressing Add will do with the typed words.
-function quick(text){
-  const out = { title: text.trim() };
-  const d = readDate(out.title);
-  if (d) {
-    const big = matchBigDate(d.rest);
-    if (big) return { big, date: d.date };
-    out.due = d.date; out.title = d.rest || out.title;
-  }
-  const who = WHO.slice(1).find(n => new RegExp("^" + n + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + n + "\\b", "i").test(out.title));
-  if (who) { out.owner = who; out.title = out.title.replace(new RegExp("^" + who + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + who + "\\b", "i"), " ").trim(); }
-  const ar = AREA_WORDS.find(([, re]) => re.test(out.title));
-  if (ar) out.area = ar[0];
-  out.title = out.title.charAt(0).toUpperCase() + out.title.slice(1);
-  return out;
-}
+// ---------- quick add: the reading of dates, people and areas from plain words is in quick.js ----------
+const quick = text => window.HBQ.quick(text, S.dates, WHO.slice(1));
 const touched = new Set();
 for (const id of ["a","o","d"]) $(id).addEventListener("change", () => touched.add(id));
 function quickHint(){
@@ -374,7 +358,11 @@ $("add").addEventListener("submit", async e => {
     for (const x of staged) { const a = x.kind === "file" ? await uploadFile(x.file) : x; if (a) list.push(a); }
     row.attachments = list; status("");
   }
-  await run(sb.from("tasks").insert(row)); loadAll();
+  const made = await run(sb.from("tasks").insert(row).select().single()); await loadAll();
+  if (!made || !made.id) return;
+  // On a phone the later lists are folded shut, so say where the new to-do went.
+  const n = made.due ? days(made.due) : Infinity, fold = n <= 7 ? null : $(n <= 30 ? "f1" : "f2");
+  if (fold && !fold.open) toast(`Added under ${n <= 30 ? "Next 30 days" : "Later or no date"}`, () => { fold.open = true; flash(taskEl(made.id)); }, "Show");
 });
 
 // ---------- notes to sort (the inbox) ----------
@@ -1427,30 +1415,6 @@ $("gflist").addEventListener("change", async e => {
   }
 });
 
-// Bulk receipt import: files named "<gift id>__<file name>" go to that gift. Used to move receipts in from elsewhere.
-$("gfimp").addEventListener("change", async e => {
-  const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
-  let added = 0, skipped = 0, unknown = 0;
-  for (const [i, f] of files.entries()) {
-    status(`Adding receipts… ${i + 1} of ${files.length}`);
-    const m = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})__(.+)$/i.exec(f.name);
-    const g = m && S.gifts.find(x => x.id === m[1].toLowerCase());
-    if (!g) { unknown++; continue; }
-    const name = m[2];
-    if ((g.receipts || []).some(r => r.name === name)) { skipped++; continue; }
-    const ext = (name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
-    const path = g.id + "/" + crypto.randomUUID() + "." + ext;
-    const { error } = await sb.storage.from("gifts").upload(path, f, { contentType: f.type || "application/octet-stream" });
-    if (error) { fail(error); continue; }
-    const receipts = [...(g.receipts || []), { name, path, at: new Date().toISOString() }];
-    g.receipts = receipts;
-    if (await run(sb.from("gifts").update({ receipts }).eq("id", g.id))) added++;
-  }
-  status("");
-  toast(`Added ${added} receipt${added === 1 ? "" : "s"}` + (skipped ? `, ${skipped} already there` : "") + (unknown ? `, ${unknown} didn't match a gift you can see` : "") + ".");
-  loadAll();
-});
-
 // ---------- kids ----------
 // The delivery plan is one docs row per line ("delivery:<key>"), so two phones can fill in different lines at once.
 const PLAN = [
@@ -1485,6 +1449,10 @@ function renderKids(){
   $("kdue").hidden = !baby || !due;
   if (due) { const n = days(due.date), w = Math.floor(n / 7), r = n % 7; $("kdue").innerHTML = n > 0 ? `<b>${w ? `${w} week${w === 1 ? "" : "s"}${r ? `, ${r} day${r === 1 ? "" : "s"}` : ""}` : `${n} day${n === 1 ? "" : "s"}`}</b> to ${esc(due.label)}, ${esc(fmt(due.date))}` : `<b>${esc(due.label)}</b> ${n === 0 ? "is today" : "was " + esc(fmt(due.date))}`; }
   $("kplan").hidden = !baby;
+  // In the last four weeks (and just after) the plan opens itself and sits on Today too.
+  const near = !!due && days(due.date) <= 28 && days(due.date) >= -14, filled = PLAN.filter(([k]) => planDoc(k)?.body.trim()).length;
+  if (near && !S.planAuto) { S.planAuto = true; $("kplan").open = true; }
+  $("toplan").hidden = !near; $("tpn").textContent = `Delivery plan · ${filled} of ${PLAN.length} filled in`;
   $("kpeopleh").textContent = PEOPLE[S.kid][0]; $("kpadd").textContent = baby ? "+ Add a doctor or hospital" : "+ Add a school or carer"; $("kpadd").hidden = S.contactsMissing;
   $("kpeoplel").innerHTML = peopleHtml(S.kid);
   if (baby) {
@@ -1523,6 +1491,7 @@ $("knl").addEventListener("submit", e => {
   if (n) startList(n, S.kid, $("klists"));
 });
 $("kpadd").addEventListener("click", () => { showView("contacts"); newContact(PEOPLE[S.kid][0]); });
+$("toplan").addEventListener("click", () => { showKid("Baby"); showView("kids"); $("kplan").open = true; renderAll(); $("kplan").scrollIntoView({ block:"start" }); });
 
 // ---------- contacts ----------
 const CGROUPS = ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
@@ -1755,7 +1724,7 @@ function goTo(k, id){
     S.bxq = ""; $("bxq").value = ""; S.bxroom = "All"; S.jump = null; S.openBox = id;
     if (b.unpacked) $("bxdone").open = true;
     renderBoxes(); flash(q1(`.box[data-id="${CSS.escape(id)}"]`));
-  } else if (k === "plan") { showKid("Baby"); showView("kids"); renderAll(); flash(q1(`.pl[data-k="${CSS.escape(id)}"]`)); }
+  } else if (k === "plan") { showKid("Baby"); showView("kids"); $("kplan").open = true; renderAll(); flash(q1(`.pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "contact") { S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = null; showView("contacts"); renderAll(); flash($("contacts").querySelector(`.ct[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "buy") { S.bystat = "All"; S.openBuy = id; showView("reno"); showR("buys"); renderAll(); flash(q1(`.by[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "oc") { showView("gifts"); openOc(id); }
@@ -1778,6 +1747,53 @@ document.addEventListener("keydown", e => {
   if (!$("srch").hidden && e.key === "Escape") { e.preventDefault(); closeSearch(); $("sopen").focus(); return; }
   const typing = e.target.closest && e.target.closest("input,textarea,select,[contenteditable]");
   if (started && $("srch").hidden && ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); openSearch(); }
+});
+
+// ---------- backup ----------
+// One file with every row this person can see, read straight from the database a page at a time.
+// Photos and attached files stay in Supabase; the file lists where each one is.
+const BK = [["members",["email"]],["tasks",["id"]],["dates",["id"]],["inbox",["id"]],["docs",["id"]],["links",["id"]],["bids",["id"]],["bid_lines",["bid_id","item"]],
+  ["boxes",["id"]],["occasions",["id"]],["gifts",["id"]],["contacts",["id"]],["purchases",["id"]],["ledger",["id"]]];
+const BKNEED = new Set(["members","tasks","dates","inbox","docs","links","bids","bid_lines"]);
+async function makeBackup(){
+  const out = { app:"Home base", made:new Date().toISOString(), by:S.me, note:"Every row this person can see. Surprises hidden from them, photos and attached files are not included.", tables:{}, skipped:[] };
+  for (const [t, keys] of BK) {
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      let q = sb.from(t).select("*"); for (const k of keys) q = q.order(k);
+      let r; try { r = await q.range(from, from + 999); } catch (e) { r = { error: e }; }
+      if (r.error) { if (BKNEED.has(t) || navigator.onLine === false) throw r.error; out.skipped.push(t); break; }
+      rows.push(...r.data); if (r.data.length < 1000) break;
+    }
+    if (!out.skipped.includes(t)) out.tables[t] = rows;
+  }
+  return new File([JSON.stringify(out, null, 1)], `home-base-backup-${today()}.json`, { type:"application/json" });
+}
+async function giveBackup(file){
+  const phone = matchMedia("(pointer:coarse)").matches;
+  if (phone && navigator.canShare && navigator.canShare({ files:[file] })) await navigator.share({ files:[file], title:"Home base backup" });
+  else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3); }
+  S.bkFile = null; $("bkp").textContent = "Download a backup";
+  try { localStorage.setItem("hb-backup", today()); } catch {}
+  backupHint();
+}
+function backupHint(){
+  let last = ""; try { last = localStorage.getItem("hb-backup") || ""; } catch {}
+  $("bkph").textContent = "Saves everything you can see here as one file, to keep in Files or Drive. Photos and attached files aren't in it." + (last ? ` Last backup from this phone: ${fmt(last)}.` : "");
+}
+backupHint();
+// Phones only open the share menu straight after a tap, so there the file is made first and a second tap saves it.
+$("bkp").addEventListener("click", async () => {
+  try {
+    if (S.bkFile) { await giveBackup(S.bkFile); return; }
+    $("bkp").disabled = true; status("Making your backup…");
+    const file = await makeBackup(); status("");
+    if (matchMedia("(pointer:coarse)").matches) { S.bkFile = file; $("bkp").textContent = "Backup ready. Tap to save it"; }
+    else await giveBackup(file);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    console.error(e); status(""); failAt = 0; toast(navigator.onLine === false ? "You're offline. Try the backup again when you have signal." : "The backup didn't finish. Try again.");
+  } finally { $("bkp").disabled = false; }
 });
 
 showKid(S.kid); showHousehold(S.hh); showR(S.rview);
