@@ -528,7 +528,7 @@ function kidOf(name){
   return newKid[name] || (/\b(baby|newborn|hospital bag|nursery)\b/i.test(name) ? "Baby" : /\beshaan\b/i.test(name) ? "Eshaan" : null);
 }
 function listHtml(name){
-  const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || a.title.localeCompare(b.title));
+  const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || (a.due||"9999").localeCompare(b.due||"9999") || a.title.localeCompare(b.title));
   const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
   return `<section class="list" data-list="${esc(name)}">
 <h2>${esc(name)} <small>${done} of ${items.length}</small></h2>
