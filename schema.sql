@@ -268,6 +268,8 @@ create schema if not exists helper;                        -- not reachable from
 revoke all on schema helper from public;
 create table if not exists helper.keys (key_hash text primary key, label text not null default '', created_at timestamptz not null default now());
 create table if not exists helper.log (id bigint generated always as identity primary key, at timestamptz not null default now(), tbl text not null, op text not null, row_id text, before jsonb, after jsonb);
+alter table helper.keys enable row level security;       -- no policies: only the functions below can use these
+alter table helper.log enable row level security;
 create or replace function helper.check_key(key text) returns void language plpgsql stable set search_path = '' as $$
 begin
   if not exists (select 1 from helper.keys k where k.key_hash = encode(sha256(convert_to(coalesce(key, ''), 'UTF8')), 'hex')) then
