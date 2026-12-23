@@ -1,0 +1,103 @@
+// Dates and quick add: the parts of Home base that are pure logic, kept apart from the page so they can be tested.
+// Run the tests with "npm test" (see tests/quick.test.js).
+(function (root) {
+const pad = n => String(n).padStart(2,"0");
+const iso = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
+const today = () => iso(new Date());
+const days = s => Math.round((parse(s) - parse(today())) / 864e5);
+
+// The next date for a repeating to-do. It never lands in the past: one ticked off late skips ahead to the next date still to come.
+function nextDue(t){
+  const base = parse(t.due || today()), day = base.getDate();
+  const months = { monthly:1, quarterly:3, semiannual:6, yearly:12 }[t.recur];
+  const step = t.recur === "weekly" ? 7 : t.recur === "biweekly" ? 14 : 0;
+  if (!months && !step) return iso(base);
+  let d = base, n = 0;
+  do {
+    n++;
+    if (step) d = new Date(base.getFullYear(), base.getMonth(), day + step * n);
+    else {
+      // Keep the same day of the month, or the last day if the month is shorter (Jan 31 -> Feb 28).
+      d = new Date(base.getFullYear(), base.getMonth() + months * n, 1);
+      d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    }
+  } while (days(iso(d)) < 0 && n < 2000);
+  return iso(d);
+}
+
+// ---------- quick add: "BPG inspection Dec 28", "Aditya call lender tomorrow", "close date Feb 5" ----------
+const MON = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+const WDAY = ["sun","mon","tue","wed","thu","fri","sat"];
+const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+const ORD = "(\\d{1,2})(?:st|nd|rd|th)?";
+// "3/4 inch plywood" is a size and "2nd birthday" is a count, not dates.
+const NOTSIZE = "(?!\\s*-?\\s*(?:inch|in\\b|cups?\\b|tsp|tbsp|teaspoon|tablespoon|miles?\\b|lbs?\\b|oz\\b|of\\b))";
+const NOTCOUNT = "(?![/.:\\d])(?!\\s+(?:birthday|anniversary|grade|floor|week|month|year|trimester|time|bed(?:room)?|bath(?:room)?|coat|round|visit|opinion|draft)\\b)";
+const LEAD = "(?:\\b(?:due|by|on|for|is|to|now)\\s+)*(?:the\\s+)?";
+const AREA_WORDS = [
+  ["Moving", /\b(movers?|moving|pack|unpack|boxes|utilities|address)\b/i],
+  ["Purchase", /\b(clos(e|ing)|escrow|inspect\w*|lender|loan|mortgage|apprais\w*|walk-?through|title|deposit|realtor|agent|homeowners)\b/i],
+  ["Renovation", /\b(contractor|construction|permit|reno\w*|demo|plumb\w*|electric\w*|cabinet\w*|tile|paint\w*|flooring)\b/i],
+  ["Baby", /\b(baby|pediatric\w*|ob|ultrasound|crib|hospital bag|diapers?)\b/i],
+  ["Eshaan", /\beshaan\b/i],
+  ["Money & admin", /\b(tax(es)?|bill|insurance|bank|renew\w*|invoice|irs|dmv|passport)\b/i],
+  ["Work handoff", /\b(handoff|leave|ooo)\b/i]
+];
+function future(y, m, d, yearGiven){
+  let dt = new Date(y, m, d);
+  if (dt.getMonth() !== m) return null;
+  if (!yearGiven && days(iso(dt)) < -7) dt = new Date(y + 1, m, d);
+  return iso(dt);
+}
+// Returns { date, rest } with the date words taken out of the text, or null.
+function readDate(text){
+  const now = new Date(), Y = now.getFullYear(), tries = [
+    [new RegExp(LEAD + "(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b", "i"), m => future(+m[1], +m[2]-1, +m[3], true)],
+    [new RegExp(LEAD + "(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?\\b" + NOTSIZE, "i"), m => future(m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : Y, +m[1]-1, +m[2], !!m[3])],
+    [new RegExp(LEAD + MONTH_RE + "\\s+" + ORD + "(?:,?\\s+(\\d{4}))?\\b", "i"), m => future(m[3] ? +m[3] : Y, MON.indexOf(m[1].slice(0,3).toLowerCase()), +m[2], !!m[3])],
+    [new RegExp(LEAD + ORD + "\\s+(?:of\\s+)?" + MONTH_RE + "(?:,?\\s+(\\d{4}))?\\b", "i"), m => future(m[3] ? +m[3] : Y, MON.indexOf(m[2].slice(0,3).toLowerCase()), +m[1], !!m[3])],
+    [new RegExp(LEAD + "\\b(today|tonight)\\b", "i"), () => today()],
+    [new RegExp(LEAD + "\\btomorrow\\b", "i"), () => { const d = new Date(); d.setDate(d.getDate()+1); return iso(d); }],
+    [new RegExp(LEAD + "\\bin\\s+(\\d+)\\s+(day|week|month)s?\\b", "i"), m => { const d = new Date(), n = +m[1]; if (m[2][0] === "m") d.setMonth(d.getMonth()+n); else d.setDate(d.getDate() + n * (m[2][0] === "w" ? 7 : 1)); return iso(d); }],
+    [new RegExp(LEAD + "\\b(next\\s+)?(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\\b", "i"), m => { const d = new Date(), w = WDAY.indexOf(m[2].slice(0,3).toLowerCase()); let n = (w - d.getDay() + 7) % 7 || 7; if (m[1] && n < 7) n += 7; d.setDate(d.getDate()+n); return iso(d); }],
+    [new RegExp(LEAD + "\\bthe\\s+" + ORD + "\\b" + NOTCOUNT + "|\\b(?:on|by)\\s+the\\s+" + ORD + "\\b" + NOTCOUNT + "|\\b(\\d{1,2})(?:st|nd|rd|th)\\b" + NOTCOUNT, "i"), m => { const day = +(m[1] || m[2] || m[3]); const d = new Date(Y, now.getMonth(), day); if (d.getDate() !== day) return null; if (days(iso(d)) < 0) d.setMonth(d.getMonth() + 1); return d.getDate() === day ? iso(d) : null; }]
+  ];
+  for (const [re, fn] of tries) {
+    const m = text.match(re); if (!m) continue;
+    const date = fn(m); if (!date) continue;
+    const rest = (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).replace(/\s+/g, " ").replace(/\s+([,.;:])/g, "$1").replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "");
+    return { date, rest };
+  }
+  return null;
+}
+const stem = w => w.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
+const SKIP = new Set(["date","day","the","of","to","is","now","move","chan","set","upda","push","our","my"]);
+// "close date Feb 5" or "move closing to Feb 5" changes a big date whose name has every word you typed.
+function matchBigDate(rest, dates){
+  const words = rest.replace(/^(move|change|set|update|push|reschedule)\s+/i, "").split(/[\s-]+/).filter(Boolean);
+  const key = words.map(stem).filter(w => w.length >= 2 && !SKIP.has(w));
+  if (!key.length || words.length > 4) return null;
+  const hits = (dates || []).filter(d => { const lw = d.label.split(/[\s-]+/).map(stem); return key.every(k => lw.some(w => w.startsWith(k) || k.startsWith(w) && w.length >= 3)); });
+  return hits.length === 1 ? hits[0] : null;
+}
+// Works out what pressing Add will do with the typed words.
+function quick(text, dates, who){
+  const out = { title: text.trim() };
+  const d = readDate(out.title);
+  if (d) {
+    const big = matchBigDate(d.rest, dates);
+    if (big) return { big, date: d.date };
+    out.due = d.date; out.title = d.rest || out.title;
+  }
+  const name = (who || []).find(n => new RegExp("^" + n + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + n + "\\b", "i").test(out.title));
+  if (name) { out.owner = name; out.title = out.title.replace(new RegExp("^" + name + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + name + "\\b", "i"), " ").trim(); }
+  const ar = AREA_WORDS.find(([, re]) => re.test(out.title));
+  if (ar) out.area = ar[0];
+  out.title = out.title.charAt(0).toUpperCase() + out.title.slice(1);
+  return out;
+}
+
+const api = { pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick };
+if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
+})(typeof self !== "undefined" ? self : this);

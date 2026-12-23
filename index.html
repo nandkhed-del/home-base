@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
 
@@ -34,7 +34,7 @@
 
 <section id="app" hidden>
   <header>
-    <div class="top"><h1 id="ttl">Home base</h1><div class="topb"><button type="button" id="sopen" class="ghost sbtn" aria-label="Search Home base" aria-haspopup="dialog">🔍<span class="sbt"> Search</span></button><button type="button" id="copen" class="ghost sbtn" aria-label="Contacts" aria-pressed="false">📞<span class="sbt"> Contacts</span></button><button id="out" class="ghost">Sign out</button></div></div>
+    <div class="top"><h1 id="ttl">Home base</h1><div class="topb"><button type="button" id="sopen" class="ghost sbtn" aria-label="Search Home base" aria-haspopup="dialog">🔍<span class="sbt"> Search</span></button><button type="button" id="copen" class="ghost sbtn" aria-label="Contacts" aria-pressed="false">📞<span class="sbt"> Contacts</span></button></div></div>
     <div class="dates" id="dates"></div>
     <form id="df" hidden>
       <input id="dl" placeholder="e.g. Move-in day" aria-label="Date name" required>
@@ -55,8 +55,8 @@
         <select id="r" aria-label="Repeats"></select>
         <div class="addbtns">
           <button type="button" id="aa" class="sec" aria-expanded="false" aria-controls="aap">📎 Attach</button>
-          <label class="file">📷 Photo<input id="tshot" type="file" accept="image/*"></label>
-          <button type="button" id="tnote" class="sec">📝 Note</button>
+          <label class="file">📷<span class="w"> Photo</span><input id="tshot" type="file" accept="image/*"></label>
+          <button type="button" id="tnote" class="sec" aria-label="Note">📝<span class="w"> Note</span></button>
           <button>Add</button>
         </div>
       </form>
@@ -70,12 +70,18 @@
       </div>
       <div class="chips" id="who"></div>
       <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="toplan" class="tosort" hidden><span>🧳 <span id="tpn"></span></span><span aria-hidden="true">›</span></button>
       <div class="cols">
         <section><h2 class="hot">This week &amp; overdue <small id="n0"></small></h2><ul id="c0"></ul></section>
         <details id="f1" class="fold"><summary>Next 30 days <small id="n1"></small></summary><ul id="c1"></ul></details>
         <details id="f2" class="fold"><summary>Later or no date <small id="n2"></small></summary><ul id="c2"></ul></details>
       </div>
       <details><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
+      <section class="card more">
+        <div class="row"><button type="button" class="sec" id="bkp">Download a backup</button><button type="button" class="sec" id="out">Sign out</button></div>
+        <p class="hint" id="bkph"></p>
+        <p class="hint" id="whoami"></p>
+      </section>
     </div>
 
     <div id="v-inbox" class="view" hidden>
@@ -98,6 +104,11 @@
         <button type="button" data-k="Baby" aria-pressed="true">Baby</button>
       </div>
       <p id="kdue" class="kdue" hidden></p>
+      <details id="kplan" class="fold kplan">
+        <summary>Delivery plan <small id="kplann"></small></summary>
+        <p class="hint">What each of you needs when it's time. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
+        <div id="kplanl"></div>
+      </details>
       <section class="list">
         <h2>To-dos <small id="ktn"></small></h2>
         <form id="kadd" class="row kadd">
@@ -113,11 +124,6 @@
         <input id="knln" placeholder="New checklist name" aria-label="New checklist name">
         <button>Start a checklist</button>
       </form>
-      <section id="kplan" class="list">
-        <h2>Delivery plan <small id="kplann"></small></h2>
-        <p class="hint">What each of you needs when it's time. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
-        <div id="kplanl"></div>
-      </section>
       <section id="kpeople" class="list">
         <h2 id="kpeopleh">Preschools and care</h2>
         <div id="kpeoplel"></div>
@@ -257,11 +263,6 @@
         <div class="chips" id="gfstat"></div>
         <div class="chips" id="gfgrp"></div>
         <div id="gflist"></div>
-        <section class="card bxlab">
-          <h3>Bring in receipts</h3>
-          <p class="hint">Pick receipt files whose names start with a gift's code (from a list moved over from somewhere else). Each one is added to its gift. Files already added are skipped.</p>
-          <label class="file">Choose receipt files<input id="gfimp" type="file" multiple accept="image/*,application/pdf"></label>
-        </section>
       </div>
       <p id="gfsetup" class="empty" hidden>Holidays needs a one-time setup in Supabase before it can save anything. Run the Holidays part of schema.sql in the SQL Editor, then reopen the app.</p>
     </div>
@@ -287,8 +288,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=20"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20"></script>
+<script src="config.js?v=21"></script>
+<script src="supabase.js?v=21"></script>
+<script src="quick.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>
