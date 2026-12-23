@@ -355,3 +355,4 @@ body.sopen{overflow:hidden}
 .tp-done{margin-top:8px}.tp-done summary{font-size:15px}
 .subseg{overflow-x:auto;overflow-y:hidden}.subseg button{white-space:nowrap;flex:none}
 @media(max-width:440px){.subseg{gap:12px}.subseg button{font-size:14px}}
+.bid .chk{display:inline-flex;grid-auto-flow:column;justify-self:start;align-items:center;gap:8px;color:var(--ink);font-size:15px}

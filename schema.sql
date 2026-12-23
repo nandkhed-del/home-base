@@ -256,6 +256,8 @@ do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'contacts') then alter publication supabase_realtime add table contacts; end if;
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'purchases') then alter publication supabase_realtime add table purchases; end if;
 end $$;
+-- Whether a contractor on the Bids screen also shows in Contacts.
+alter table bids add column if not exists in_contacts boolean not null default true;
 
 -- Helper access: lets an assistant (such as a scheduled email sweep) read the app and add or change things.
 -- It uses a key, not a sign-in. Only a scrambled (hashed) copy of the key is kept here, and never on GitHub.
