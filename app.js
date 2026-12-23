@@ -23,7 +23,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", area:"All", view:"board", open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -100,6 +100,9 @@ async function loadAll(){
   const [gf, mb, oc] = await Promise.all([sb.from("gifts").select("*"), sb.from("members").select("*"), sb.from("occasions").select("*")]);
   S.giftsMissing = !!gf.error || !!oc.error; S.gifts = gf.data || []; S.members = mb.data || []; S.occs = oc.data || [];
   if (gf.error || oc.error) console.warn(gf.error || oc.error);
+  const [ct, by] = await Promise.all([sb.from("contacts").select("*"), sb.from("purchases").select("*")]);
+  S.contactsMissing = !!ct.error; S.contacts = ct.data || []; S.buysMissing = !!by.error; S.buys = by.data || [];
+  if (ct.error || by.error) console.warn(ct.error || by.error);
   status(""); renderAll(); takeJump();
 }
 
@@ -107,7 +110,8 @@ async function loadAll(){
 function showView(v){
   S.view = v;
   for (const x of $("tabs").children) x.setAttribute("aria-pressed", x.dataset.v === v);
-  for (const k of ["board","inbox","lists","reno","gifts"]) $("v-"+k).hidden = k !== v;
+  for (const k of ["board","inbox","lists","kids","reno","gifts","contacts"]) $("v-"+k).hidden = k !== v;
+  $("copen").setAttribute("aria-pressed", v === "contacts");
   scrollTo(0,0);
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showView(b.dataset.v); });
@@ -115,7 +119,7 @@ $("tabs").addEventListener("click", e => { const b = e.target.closest("button");
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderKids(); renderContacts(); renderBuys();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -238,11 +242,13 @@ async function removeTask(id){
   toast("Deleted " + t.title, () => run(sb.from("tasks").insert(t)).then(loadAll));
 }
 
+// A baby or Eshaan to-do is drawn on the Board and in Kids, so find the copy in the view that's showing.
+const taskEl = (id, inner = "") => $("v-" + S.view).querySelector(`.task[data-id="${CSS.escape(id)}"] ${inner}`);
 document.addEventListener("click", e => {
   const li = e.target.closest(".task"); if (!li) return; const id = li.dataset.id;
   if (e.target.closest(".ttl")) {
     S.open = S.open === id ? null : id; if (document.activeElement) document.activeElement.blur(); renderAll();
-    if (S.open) document.querySelector(`.task[data-id="${CSS.escape(id)}"] [data-f=title]`)?.focus();
+    if (S.open) taskEl(id, "[data-f=title]")?.focus();
   } else if (e.target.closest(".cls")) { S.open = null; document.activeElement?.blur(); renderAll(); }
   else if (e.target.closest(".del")) removeTask(id);
   else if (e.target.closest(".att-add")) addLink(id, li);
@@ -490,9 +496,9 @@ async function removeAtt(id, i){
 }
 function openAttach(id){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
-  S.open = id; if (!t.checklist) $("c3").closest("details").open = true;
+  S.open = id; if (!t.checklist) { $("c3").closest("details").open = true; $("kdone").open = true; }
   document.activeElement?.blur(); renderAll();
-  document.querySelector(`.task[data-id="${CSS.escape(id)}"] .attbox`)?.scrollIntoView({ block:"center", behavior:"smooth" });
+  taskEl(id, ".attbox")?.scrollIntoView({ block:"center", behavior:"smooth" });
 }
 // Links and files picked while adding a new to-do.
 function renderStage(){
@@ -513,6 +519,14 @@ $("aas").addEventListener("click", e => { const x = e.target.closest(".att-x"); 
 // ---------- checklists ----------
 // Any checklist with "address" in its name shows under New house > Moving instead of the Lists tab.
 const isAddr = name => /\baddress/i.test(name || "");
+// Baby and Eshaan checklists show under Kids. A checklist belongs to a child when most of its items have that area.
+const KIDS = ["Eshaan","Baby"];
+const newKid = {};   // checklists started in Kids that have no items yet
+function kidOf(name){
+  const its = S.tasks.filter(t => t.checklist === name);
+  if (its.length) return KIDS.find(k => its.filter(t => t.area === k).length * 2 > its.length) || null;
+  return newKid[name] || (/\b(baby|newborn|hospital bag|nursery)\b/i.test(name) ? "Baby" : /\beshaan\b/i.test(name) ? "Eshaan" : null);
+}
 function listHtml(name){
   const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || a.title.localeCompare(b.title));
   const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
@@ -525,23 +539,25 @@ function listHtml(name){
 }
 function renderLists(){
   const names = [...new Set([...S.tasks.filter(t => t.checklist).map(t => t.checklist), ...S.newLists])];
-  const addr = names.filter(isAddr), rest = names.filter(n => !isAddr(n));
+  const addr = names.filter(isAddr), rest = names.filter(n => !isAddr(n) && !kidOf(n));
+  $("klists").innerHTML = names.filter(n => !isAddr(n) && kidOf(n) === S.kid).map(listHtml).join("");
   $("lists").innerHTML = rest.map(listHtml).join("") || `<p class="empty">No checklists yet.</p>`;
   $("addrlists").innerHTML = (addr.length ? addr : ["Address updates"]).map(listHtml).join("");
-  fillFiles($("lists")); fillFiles($("addrlists"));
+  fillFiles($("lists")); fillFiles($("addrlists")); fillFiles($("klists"));
 }
-for (const root of [$("lists"), $("addrlists")]) root.addEventListener("submit", async e => {
+for (const root of [$("lists"), $("addrlists"), $("klists")]) root.addEventListener("submit", async e => {
   e.preventDefault();
   const sec = e.target.closest(".list"), inp = e.target.querySelector("input"), title = inp.value.trim(); if (!title) return;
   const name = sec.dataset.list, sample = S.tasks.find(t => t.checklist === name);
   inp.value = "";
-  await run(sb.from("tasks").insert({ title, checklist: name, area: sample?.area || (isAddr(name) ? "Move" : "Home & help"), owner: sample?.owner || "Both" }));
+  await run(sb.from("tasks").insert({ title, checklist: name, area: sample?.area || (isAddr(name) ? "Move" : kidOf(name) || "Home & help"), owner: sample?.owner || "Both" }));
   S.newLists = S.newLists.filter(n => n !== name); loadAll();
 });
 $("nl").addEventListener("submit", e => {
   e.preventDefault(); const n = $("nln").value.trim(); if (!n) return;
   if (!S.newLists.includes(n)) S.newLists.push(n); $("nln").value = ""; renderLists();
   if (isAddr(n)) { showView("reno"); showR("address"); }
+  else if (kidOf(n)) { showKid(kidOf(n)); showView("kids"); }
 });
 
 // ---------- renovation ----------
@@ -563,7 +579,7 @@ const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === ite
 const RGROUPS = {
   purchase: [["purchase","Purchase"]],
   moving: [["boxes","Boxes"],["address","Address updates"]],
-  renovation: [["bids","Bids"],["compare","Compare"],["package","Package"]]
+  renovation: [["bids","Bids"],["compare","Compare"],["package","Package"],["buys","Purchases"]]
 };
 const rlast = {};
 function showR(r){
@@ -1339,6 +1355,235 @@ $("gfimp").addEventListener("change", async e => {
   loadAll();
 });
 
+// ---------- kids ----------
+// The delivery plan is one docs row per line ("delivery:<key>"), so two phones can fill in different lines at once.
+const PLAN = [
+  ["eshaan","Who has Eshaan","Name and phone, and how fast they can get here"],
+  ["backup","Backup if they can't come","Name and phone. Someone who can come at night"],
+  ["routine","What they need to know about Eshaan","House key, car seat, preschool drop-off, meals, bedtime"],
+  ["call","Who to call when labor starts","Doctor or labor and delivery line, and when to call"],
+  ["hospital","Hospital and where to go","Address, which entrance, parking, after-hours door"],
+  ["ride","How we get there","Who drives, and the plan if it's the middle of the night"],
+  ["wishes","Wishes for the birth","Anything you want the nurses to know"],
+  ["tell","Who to tell, and who does it","Family and friends, work"]
+];
+const planDoc = k => S.docs.find(d => d.id === "delivery:" + k);
+const PHONE = /(?:\+?1[ .-]?)?\(?\b\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g;
+const telHref = p => { const d = String(p || "").replace(/(?:ext|x)\.?\s*\d+$/i, "").replace(/[^\d+]/g, ""); return /^\d{10}$/.test(d) ? "+1" + d : d; };
+// Escapes text and turns the phone numbers in it into call links.
+function telText(text){
+  let out = "", at = 0; const s = String(text || "");
+  for (const m of s.matchAll(PHONE)) { out += esc(s.slice(at, m.index)) + `<a class="tel" href="tel:${esc(telHref(m[0]))}">${esc(m[0])}</a>`; at = m.index + m[0].length; }
+  return out + esc(s.slice(at));
+}
+function showKid(k){
+  S.kid = k; S.planEdit = null;
+  for (const x of $("kseg").children) x.setAttribute("aria-pressed", x.dataset.k === k);
+  $("kt").placeholder = k === "Baby" ? "Add a baby to-do, e.g. Wash newborn clothes Feb 20" : "Add a to-do for Eshaan, e.g. Tour preschool Jan 12";
+  $("kt").setAttribute("aria-label", "New to-do for " + k);
+  $("kt").value = "";
+}
+function renderKids(){
+  const baby = S.kid === "Baby";
+  const due = S.dates.find(d => /\bdue date\b/i.test(d.label)) || S.dates.find(d => /\bbaby\b/i.test(d.label));
+  $("kdue").hidden = !baby || !due;
+  if (due) { const n = days(due.date), w = Math.floor(n / 7), r = n % 7; $("kdue").innerHTML = n > 0 ? `<b>${w ? `${w} week${w === 1 ? "" : "s"}${r ? `, ${r} day${r === 1 ? "" : "s"}` : ""}` : `${n} day${n === 1 ? "" : "s"}`}</b> to ${esc(due.label)}, ${esc(fmt(due.date))}` : `<b>${esc(due.label)}</b> ${n === 0 ? "is today" : "was " + esc(fmt(due.date))}`; }
+  $("kplan").hidden = !baby; $("kpeople").hidden = baby;
+  if (baby) {
+    $("kplann").textContent = `${PLAN.filter(([k]) => planDoc(k)?.body.trim()).length} of ${PLAN.length} filled in`;
+    $("kplanl").innerHTML = PLAN.map(([k, label, hint]) => {
+      const v = planDoc(k)?.body.trim() || "";
+      if (S.planEdit === k) return `<form class="pl edit" data-k="${k}"><label>${esc(label)}<textarea rows="3" placeholder="${esc(hint)}">${esc(v)}</textarea></label><div class="acts"><button type="button" class="pl-x">Cancel</button><button class="pl-s">Save</button></div></form>`;
+      return `<div class="pl" data-k="${k}"><button type="button" class="pl-go" aria-label="Edit: ${esc(label)}"><b>${esc(label)}</b><span class="pl-e">${v ? "Edit" : "Add"}</span></button><p class="${v ? "" : "mut"}">${v ? telText(v) : esc(hint)}</p></div>`;
+    }).join("");
+  } else {
+    const l = S.contacts.filter(c => c.grp === "Preschools and care").sort((a, b) => a.name.localeCompare(b.name));
+    $("kpeoplel").innerHTML = S.contactsMissing ? CTSETUP : l.length ? l.map(c => contactCard(c, [], false)).join("") : `<p class="empty">Schools and carers you add to Contacts show here.</p>`;
+  }
+  const mine = S.tasks.filter(t => !t.checklist && t.area === S.kid);
+  const open = mine.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title));
+  const done = mine.filter(t => t.done).sort((a, b) => String(b.done_at || "").localeCompare(String(a.done_at || "")));
+  $("ktn").textContent = open.length;
+  $("ktasks").innerHTML = open.length ? open.map(row).join("") : `<li class="empty">Nothing here.</li>`;
+  $("kdonel").innerHTML = done.slice(0, 50).map(row).join(""); $("kdn").textContent = done.length; $("kdone").hidden = !done.length;
+  fillFiles($("ktasks")); fillFiles($("kdonel"));
+}
+$("kseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { showKid(b.dataset.k); S.open = null; document.activeElement?.blur(); renderAll(); } });
+$("kplanl").addEventListener("click", e => {
+  if (e.target.closest(".pl-x")) { S.planEdit = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".pl-go")) { S.planEdit = e.target.closest(".pl").dataset.k; document.activeElement?.blur(); renderKids(); $("kplanl").querySelector("textarea")?.focus(); }
+});
+$("kplanl").addEventListener("submit", async e => {
+  e.preventDefault();
+  const k = e.target.dataset.k, body = e.target.querySelector("textarea").value.trim();
+  const rec = { id:"delivery:" + k, title: PLAN.find(x => x[0] === k)[1], body };
+  const i = S.docs.findIndex(d => d.id === rec.id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+  S.planEdit = null; document.activeElement?.blur(); renderAll();
+  await run(sb.from("docs").upsert(rec));
+});
+$("kadd").addEventListener("submit", async e => {
+  e.preventDefault(); const typed = $("kt").value.trim(); if (!typed) return;
+  const q = quick(typed); $("kt").value = "";
+  await run(sb.from("tasks").insert({ title: q.big ? typed : q.title || typed, area: S.kid, owner: q.owner || "Both", due: q.due || null, recur:"" })); loadAll();
+});
+$("knl").addEventListener("submit", e => {
+  e.preventDefault(); const n = $("knln").value.trim(); if (!n) return; $("knln").value = "";
+  if (S.tasks.some(t => t.checklist === n)) { status(`There's already a checklist called ${n}.`); return; }
+  status(""); newKid[n] = S.kid; if (!S.newLists.includes(n)) S.newLists.push(n);
+  renderLists(); $("klists").querySelector(`[data-list="${CSS.escape(n)}"] input`)?.focus();
+});
+$("kpadd").addEventListener("click", () => { showView("contacts"); newContact("Preschools and care"); });
+
+// ---------- contacts ----------
+const CGROUPS = ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
+const CTSETUP = `<p class="empty">Contacts needs a one-time setup in Supabase before it can save anything. Run the Contacts and purchases part of schema.sql in the SQL Editor, then reopen the app.</p>`;
+const webUrl = v => { const u = fixUrl(v); return u.startsWith("http") ? u : ""; };
+const mapUrl = a => "https://maps.google.com/?q=" + encodeURIComponent(a);
+// Contractors on the Bids screen show here too, read from the bid so there's only one place to update them.
+function bidContacts(){
+  const mine = new Set(S.contacts.map(c => c.name.trim().toLowerCase()));
+  return S.bids.filter(b => !mine.has(b.contractor.trim().toLowerCase())).map(b => {
+    const c = String(b.contact || "");
+    return { id:"bid:" + b.id, bid:b.id, name:b.contractor, grp:"Contractors", role:b.status, phone:(c.match(PHONE) || [""])[0], email:(c.match(/[^\s,;()<>]+@[^\s,;()<>]+\.[a-z]{2,}/i) || [""])[0], website:"", address:"", notes:"" };
+  });
+}
+function contactCard(c, ws, editable = true){
+  const open = editable && S.openContact === c.id, tel = telHref(c.phone), web = webUrl(c.website);
+  const f = (k, label, type = "text", ph = "") => `<label>${label}<input data-ct="${k}" type="${type}" value="${esc(c[k] || "")}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
+  return `<article class="ct" data-id="${esc(c.id)}">
+<div class="cth">${`<button type="button" class="ctn"${editable && !c.bid ? ` aria-expanded="${open}"` : ""}><b>${mark(c.name || "New contact", ws)}</b>${c.role ? `<span>${mark(c.role, ws)}</span>` : ""}</button>`}
+${tel ? `<a class="ctb call" href="tel:${esc(tel)}" aria-label="Call ${esc(c.name)}">Call</a><a class="ctb" href="sms:${esc(tel)}" aria-label="Text ${esc(c.name)}">Text</a>` : ""}${c.email ? `<a class="ctb" href="mailto:${esc(c.email)}" aria-label="Email ${esc(c.name)}">Email</a>` : ""}</div>
+${!open ? `${c.phone || c.address || web ? `<p class="ctd">${[c.phone && esc(c.phone), c.address && `<a href="${esc(mapUrl(c.address))}" target="_blank" rel="noopener">${esc(c.address)}</a>`, web && `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`].filter(Boolean).join(" · ")}</p>` : ""}${c.notes ? `<p class="nt">${mark(c.notes, ws)}</p>` : ""}${c.bid ? `<p class="ctd">From Bids. Tap the name to open it there.</p>` : ""}`
+: `<div class="edit"><div class="g">${f("name", "Name")}${f("role", "What they do", "text", "e.g. Escrow officer")}</div>
+<label>Group<select data-ct="grp">${opts(CGROUPS, c.grp)}</select></label>
+<div class="g">${f("phone", "Phone", "tel")}${f("email", "Email", "email")}</div>
+<div class="g">${f("address", "Address")}${f("website", "Website")}</div>
+<label>Notes<textarea data-ct="notes" rows="3">${esc(c.notes || "")}</textarea></label>
+<div class="acts"><button type="button" class="ct-del">Delete</button><button type="button" class="ct-cls">Done</button></div></div>`}
+</article>`;
+}
+function renderContacts(){
+  $("ctadd").hidden = S.contactsMissing;
+  const all = [...S.contacts, ...bidContacts()], ws = words(S.ctq);
+  const used = CGROUPS.filter(g => all.some(c => (c.grp || "Other") === g));
+  if (S.ctgrp !== "All" && !used.includes(S.ctgrp)) S.ctgrp = "All";
+  $("ctgrps").innerHTML = used.length > 1 ? ["All", ...used].map(g => `<button type="button" data-g="${esc(g)}" aria-pressed="${g === S.ctgrp}">${esc(g)}</button>`).join("") : "";
+  const vis = all.filter(c => c.id === S.openContact || ((S.ctgrp === "All" || (c.grp || "Other") === S.ctgrp) && has([c.name, c.role, c.grp, c.phone, c.email, c.address, c.notes], ws)));
+  const groups = [...CGROUPS, ...new Set(vis.map(c => c.grp || "Other").filter(g => !CGROUPS.includes(g)))];
+  $("contacts").innerHTML = (S.contactsMissing ? CTSETUP : "") + (vis.length ? groups.map(g => {
+    const l = vis.filter(c => (c.grp || "Other") === g).sort((a, b) => a.name.localeCompare(b.name));
+    return l.length ? `<section class="ctg"><h3>${esc(g)}</h3>${l.map(c => contactCard(c, ws)).join("")}</section>` : "";
+  }).join("") : S.contactsMissing ? "" : `<p class="empty">${ws.length ? `Nobody matches "${esc(S.ctq.trim())}".` : "No contacts yet. Add the people you call most."}</p>`);
+}
+async function newContact(grp){
+  if (S.contactsMissing) return;
+  const made = await run(sb.from("contacts").insert({ name:"", grp: grp || (S.ctgrp === "All" ? "Other" : S.ctgrp) }).select().single());
+  if (!made) return;
+  if (!S.contacts.some(c => c.id === made.id)) S.contacts.push(made);
+  S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = made.id; document.activeElement?.blur(); renderAll();
+  const el = $("contacts").querySelector(`.ct[data-id="${CSS.escape(made.id)}"]`); el?.scrollIntoView({ block:"center" }); el?.querySelector("[data-ct=name]")?.focus();
+}
+// Closing a contact that was never filled in throws it away, so a stray tap doesn't leave a blank card.
+async function closeContact(){
+  const c = S.contacts.find(x => x.id === S.openContact); S.openContact = null; document.activeElement?.blur();
+  const blank = c && !["name","role","phone","email","address","website","notes"].some(k => String(c[k] || "").trim());
+  if (blank) S.contacts = S.contacts.filter(x => x.id !== c.id);
+  renderAll();
+  if (blank) await run(sb.from("contacts").delete().eq("id", c.id));
+}
+$("copen").addEventListener("click", () => showView("contacts"));
+$("ctadd").addEventListener("click", () => newContact());
+$("ctq").addEventListener("input", () => { S.ctq = $("ctq").value; renderContacts(); });
+$("ctgrps").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.ctgrp = b.dataset.g; renderContacts(); } });
+$("contacts").addEventListener("click", async e => {
+  const card = e.target.closest(".ct"); if (!card) return; const id = card.dataset.id;
+  if (e.target.closest(".ctn")) {
+    if (id.startsWith("bid:")) { goTo("bid", id.slice(4)); return; }
+    const was = S.openContact; if (was) await closeContact();
+    if (was !== id) { S.openContact = id; document.activeElement?.blur(); renderAll(); }
+  } else if (e.target.closest(".ct-cls")) closeContact();
+  else if (e.target.closest(".ct-del")) {
+    const c = S.contacts.find(x => x.id === id); if (!c) return;
+    S.openContact = null; document.activeElement?.blur(); S.contacts = S.contacts.filter(x => x.id !== id); renderAll();
+    await run(sb.from("contacts").delete().eq("id", id));
+    toast("Deleted " + (c.name || "contact"), () => run(sb.from("contacts").insert(c)).then(loadAll));
+  }
+});
+$("contacts").addEventListener("change", async e => {
+  const card = e.target.closest(".ct"), k = e.target.dataset.ct; if (!card || !k) return;
+  const c = S.contacts.find(x => x.id === card.dataset.id); if (!c) return;
+  c[k] = e.target.value.trim();
+  await run(sb.from("contacts").update({ [k]: c[k] }).eq("id", c.id));
+});
+$("kpeoplel").addEventListener("click", e => { const card = e.target.closest(".ctn") && e.target.closest(".ct"); if (card) goTo("contact", card.dataset.id); });
+
+// ---------- renovation purchases ----------
+const BGROUPS = ["Lighting and electrical","Plumbing fixtures","Tile","Flooring","Windows and doors","Siding","Appliances","Other"];
+const BYSTAT = [["choosing","Choosing"],["picked","Picked"],["ordered","Ordered"],["delivered","Delivered"]];
+const byLabel = k => (BYSTAT.find(x => x[0] === k) || BYSTAT[0])[1];
+const byColor = k => ({ choosing:"#9aa6a0", picked:"#c9a227", ordered:"#2f6fb0", delivered:"#1e8a6e" }[k] || "#9aa6a0");
+const byTotal = b => (num(b.price) || 0) * (b.qty ?? 1);
+$("byg").innerHTML = opts(BGROUPS, "Lighting and electrical");
+function buyCard(b){
+  const open = S.openBuy === b.id, t = byTotal(b), late = b.delivery && b.status !== "delivered" && days(b.delivery) < 0, url = webUrl(b.link);
+  const f = (k, label, type = "text", extra = "") => `<label>${label}<input data-by="${k}" type="${type}" value="${esc(b[k] ?? "")}" ${extra}></label>`;
+  const when = b.delivery ? (b.status === "delivered" ? "Delivered " : late ? "Was due " : "Arrives ") + fmt(b.delivery) : "";
+  return `<li class="gf by" data-id="${esc(b.id)}" style="--c:${byColor(b.status)}">
+<button type="button" class="gfhd" aria-expanded="${open}"><span class="sdot"></span><span><b>${esc(b.item)}</b><span class="meta">${[byLabel(b.status), b.room, b.shop].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}${when ? `<span class="${late ? "late" : ""}">${esc(when)}</span>` : ""}</span></span><span class="gfp">${t ? esc(usd(t)) : "—"}${(b.qty ?? 1) > 1 && t ? `<small>${esc(b.qty)} × ${esc(money2(b.price))}</small>` : ""}</span></button>
+${!open && url ? `<a class="gflink" href="${esc(url)}" target="_blank" rel="noopener">Open link</a>` : ""}
+${open ? `<div class="edit">${f("item", "Item")}
+<div class="g"><label>Status<select data-by="status">${BYSTAT.map(([k, l]) => `<option value="${k}"${k === b.status ? " selected" : ""}>${l}</option>`).join("")}</select></label><label>Type<select data-by="grp">${opts(BGROUPS, b.grp)}</select></label></div>
+<div class="g">${f("price", "Price each $", "number", 'inputmode="decimal" min="0" step="0.01"')}${f("qty", "How many", "number", 'inputmode="decimal" min="0" step="any"')}</div>
+<div class="g">${f("delivery", "Delivery date", "date")}${f("room", "Room", "text", 'placeholder="e.g. Basement bath"')}</div>
+<div class="g">${f("shop", "Store")}${f("order_no", "Order number")}</div>
+${f("link", "Link", "url", 'inputmode="url" placeholder="Paste the product page"')}${url ? `<a class="gflink" href="${esc(url)}" target="_blank" rel="noopener">Open link</a>` : ""}
+<label>Notes<textarea data-by="notes" rows="3" placeholder="Model, finish, size, lead time">${esc(b.notes || "")}</textarea></label>
+<div class="acts"><button type="button" class="by-del del">Delete</button><button type="button" class="by-cls">Done</button></div></div>` : ""}</li>`;
+}
+const money2 = n => "$" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+function renderBuys(){
+  $("byadd").hidden = S.buysMissing;
+  if (S.buysMissing) { $("bysum").innerHTML = ""; $("bystat").innerHTML = ""; $("buys").innerHTML = `<p class="empty">Purchases needs a one-time setup in Supabase before it can save anything. Run the Contacts and purchases part of schema.sql in the SQL Editor, then reopen the app.</p>`; return; }
+  const sum = l => l.reduce((s, b) => s + byTotal(b), 0), bought = S.buys.filter(b => b.status === "ordered" || b.status === "delivered");
+  const next = S.buys.filter(b => b.delivery && b.status !== "delivered").sort((a, b) => a.delivery.localeCompare(b.delivery))[0];
+  $("bysum").innerHTML = S.buys.length ? `<div><b>${esc(usd(sum(S.buys)))}</b><span>everything listed</span></div><div><b>${esc(usd(sum(bought)))}</b><span>ordered so far</span></div>${next ? `<div><b>${esc(fmt(next.delivery))}</b><span>next delivery: ${esc(next.item)}</span></div>` : ""}` : "";
+  const n = k => S.buys.filter(b => b.status === k).length;
+  if (S.bystat !== "All" && !n(S.bystat)) S.bystat = "All";
+  $("bystat").innerHTML = S.buys.length ? [["All","All"], ...BYSTAT.filter(([k]) => n(k))].map(([k, l]) => `<button type="button" data-s="${k}" aria-pressed="${k === S.bystat}">${l}${k === "All" ? "" : " " + n(k)}</button>`).join("") : "";
+  const vis = S.buys.filter(b => S.bystat === "All" || b.status === S.bystat || b.id === S.openBuy);
+  $("buys").innerHTML = vis.length ? [...BGROUPS, ...new Set(vis.map(b => b.grp).filter(g => !BGROUPS.includes(g)))].map(g => {
+    const l = vis.filter(b => b.grp === g).sort((a, b) => a.item.localeCompare(b.item)); if (!l.length) return "";
+    return `<section class="gfperson"><div class="gfph"><b>${esc(g)}</b><span>${sum(l) ? esc(usd(sum(l))) : ""}</span></div><ul>${l.map(buyCard).join("")}</ul></section>`;
+  }).join("") : `<p class="empty">Nothing here yet. Add the first thing you're buying.</p>`;
+}
+$("byadd").addEventListener("submit", async e => {
+  e.preventDefault(); const item = $("byi").value.trim(); if (!item) return;
+  const rec = { item, grp: $("byg").value, price: num($("byp").value) };
+  $("byi").value = ""; $("byp").value = ""; $("byi").focus();
+  await run(sb.from("purchases").insert(rec)); loadAll();
+});
+$("bystat").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.bystat = b.dataset.s; renderBuys(); } });
+$("buys").addEventListener("click", async e => {
+  const li = e.target.closest(".by"); if (!li) return; const id = li.dataset.id;
+  if (e.target.closest(".gfhd")) { S.openBuy = S.openBuy === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".by-cls")) { S.openBuy = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".by-del")) {
+    const b = S.buys.find(x => x.id === id); if (!b) return;
+    S.openBuy = null; document.activeElement?.blur(); S.buys = S.buys.filter(x => x.id !== id); renderAll();
+    await run(sb.from("purchases").delete().eq("id", id));
+    toast("Deleted " + b.item, () => run(sb.from("purchases").insert(b)).then(loadAll));
+  }
+});
+$("buys").addEventListener("change", async e => {
+  const li = e.target.closest(".by"), k = e.target.dataset.by; if (!li || !k) return;
+  const b = S.buys.find(x => x.id === li.dataset.id); if (!b) return;
+  let v = e.target.value.trim();
+  if (k === "item" && !v) { e.target.value = b.item; return; }
+  if (k === "price") v = num(v); else if (k === "qty") v = num(v) ?? 1; else if (k === "delivery") v = v || null;
+  b[k] = v; if (e.target.tagName === "SELECT") { document.activeElement?.blur(); renderAll(); }
+  await run(sb.from("purchases").update({ [k]: v }).eq("id", b.id));
+});
+
 // ---------- search everything ----------
 // Looks through what's already loaded on this phone, so it only ever finds what the database let this person see
 // (surprise gifts and hidden holidays never reach the other person's phone, so they can't turn up here either).
@@ -1370,6 +1615,9 @@ function searchAll(q){
   }
   for (const l of S.links) if (has([l.title, l.grp], ws)) docHits.push({ k:"reno", id:"purchase", t:l.title, d:house + " · Documents · " + (l.grp || "Purchase and offer") });
   add(house + ": notes and documents", docHits);
+  add("Delivery plan", PLAN.map(([k, label]) => [k, label, planDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body, "delivery plan"], ws)).map(([k, label, body]) => ({ k:"plan", id:k, t:label, d:"Kids · Baby", x:clip(body, ws) })));
+  add("Contacts", S.contacts.filter(c => has([c.name, c.role, c.grp, c.phone, c.email, c.address, c.notes], ws)).map(c => ({ k:"contact", id:c.id, t:c.name || "New contact", d:[c.role, c.grp, c.phone].filter(Boolean).join(" · "), x:c.notes && clip(c.notes, ws) })));
+  add("Renovation purchases", S.buys.filter(b => has([b.item, b.grp, b.room, b.shop, b.order_no, b.notes], ws)).map(b => ({ k:"buy", id:b.id, t:b.item, d:[byLabel(b.status), b.room, b.shop, b.price != null && usd(byTotal(b))].filter(Boolean).join(" · "), x:b.notes && clip(b.notes, ws) })));
   add("Contractors", S.bids.filter(b => has([b.contractor, b.contact, b.notes, b.status], ws)).map(b => ({ k:"bid", id:b.id, t:b.contractor, d:b.status, x:b.notes && clip(b.notes, ws) })));
   const only = /^\s*(box\s*|#)?(\d+)\s*$/i.exec(q);
   add("Boxes", S.boxes.filter(b => only ? b.num === Number(only[2]) : hit(b, ws)).map(b => {
@@ -1392,7 +1640,7 @@ function searchAll(q){
 function renderSearch(){
   const q = S.sq.trim(), ws = words(q), res = searchAll(q), n = res.reduce((s, [, l]) => s + l.length, 0);
   $("sqsum").textContent = !q ? "" : n ? `${n} match${n === 1 ? "" : "es"}` : `Nothing in Home base matches "${q}".`;
-  $("sres").innerHTML = !q ? `<p class="hint">Search to-dos, checklists, the inbox, big dates, house notes and documents, contractors, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
+  $("sres").innerHTML = !q ? `<p class="hint">Search to-dos, checklists, the inbox, big dates, house notes and documents, contacts, contractors, renovation purchases, the delivery plan, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
     `<li><button type="button" class="sr${r.done ? " done" : ""}" data-k="${esc(r.k)}" data-id="${esc(r.id)}"><b>${mark(r.t, ws)}</b>${r.d ? `<span class="srd">${mark(r.d, ws)}</span>` : ""}${r.x ? `<span class="srx">${mark(r.x, ws)}</span>` : ""}</button></li>`).join("")}</ul>${list.length > 25 ? `<p class="hint">and ${list.length - 25} more. Add another word to narrow it down.</p>` : ""}</section>`).join("");
 }
 function openSearch(){ $("srch").hidden = false; document.body.classList.add("sopen"); $("sq").value = S.sq; renderSearch(); $("sq").focus(); $("sq").select(); }
@@ -1404,9 +1652,10 @@ function goTo(k, id){
   if (k === "task") {
     const t = S.tasks.find(x => x.id === id); if (!t) return;
     if (isAddr(t.checklist)) { showView("reno"); showR("address"); }
+    else if (t.checklist && kidOf(t.checklist)) { showKid(kidOf(t.checklist)); showView("kids"); }
     else showView(t.checklist ? "lists" : "board");
     if (!t.checklist) { S.who = "All"; S.area = "All"; chips(); if (t.done) $("c3").closest("details").open = true; }
-    S.open = id; renderAll(); flash(q1(`.task[data-id="${CSS.escape(id)}"]`));
+    S.open = id; renderAll(); flash(taskEl(id));
   } else if (k === "date") { showView("board"); scrollTo(0, 0); flash(q1(`.dt [data-id="${CSS.escape(id)}"]`)?.closest(".dt") || q1(`.dt[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "inbox") { showView("inbox"); flash(q1(`.inb[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "reno") { showView("reno"); showR(id); }
@@ -1417,7 +1666,10 @@ function goTo(k, id){
     S.bxq = ""; $("bxq").value = ""; S.bxroom = "All"; S.jump = null; S.openBox = id;
     if (b.unpacked) $("bxdone").open = true;
     renderBoxes(); flash(q1(`.box[data-id="${CSS.escape(id)}"]`));
-  } else if (k === "oc") { showView("gifts"); openOc(id); }
+  } else if (k === "plan") { showKid("Baby"); showView("kids"); renderAll(); flash(q1(`.pl[data-k="${CSS.escape(id)}"]`)); }
+  else if (k === "contact") { S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = null; showView("contacts"); renderAll(); flash($("contacts").querySelector(`.ct[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "buy") { S.bystat = "All"; S.openBuy = id; showView("reno"); showR("buys"); renderAll(); flash(q1(`.by[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "oc") { showView("gifts"); openOc(id); }
   else if (k === "gift") {
     const g = S.gifts.find(x => x.id === id); if (!g) return;
     showView("gifts");
@@ -1438,6 +1690,8 @@ document.addEventListener("keydown", e => {
   const typing = e.target.closest && e.target.closest("input,textarea,select,[contenteditable]");
   if (started && $("srch").hidden && ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); openSearch(); }
 });
+
+showKid(S.kid);
 
 // ---------- offline shell ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

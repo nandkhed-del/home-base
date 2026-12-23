@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 
@@ -34,7 +34,7 @@
 
 <section id="app" hidden>
   <header>
-    <div class="top"><h1>Home base</h1><div class="topb"><button type="button" id="sopen" class="ghost sbtn" aria-label="Search Home base" aria-haspopup="dialog">🔍<span class="sbt"> Search</span></button><button id="out" class="ghost">Sign out</button></div></div>
+    <div class="top"><h1>Home base</h1><div class="topb"><button type="button" id="sopen" class="ghost sbtn" aria-label="Search Home base" aria-haspopup="dialog">🔍<span class="sbt"> Search</span></button><button type="button" id="copen" class="ghost sbtn" aria-label="Contacts" aria-pressed="false">📞<span class="sbt"> Contacts</span></button><button id="out" class="ghost">Sign out</button></div></div>
     <div class="dates" id="dates"></div>
     <form id="df" hidden>
       <input id="dl" placeholder="e.g. Move-in day" aria-label="Date name" required>
@@ -97,6 +97,49 @@
       </form>
     </div>
 
+    <div id="v-kids" class="view" hidden>
+      <div class="seg" id="kseg">
+        <button type="button" data-k="Eshaan" aria-pressed="false">Eshaan</button>
+        <button type="button" data-k="Baby" aria-pressed="true">Baby</button>
+      </div>
+      <p id="kdue" class="kdue" hidden></p>
+      <section id="kplan" class="list">
+        <h2>Delivery plan <small id="kplann"></small></h2>
+        <p class="hint">What each of you needs when it's time. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
+        <div id="kplanl"></div>
+      </section>
+      <section class="list">
+        <h2>To-dos <small id="ktn"></small></h2>
+        <form id="kadd" class="row kadd">
+          <input id="kt" autocomplete="off">
+          <button>Add</button>
+        </form>
+        <ul id="ktasks"></ul>
+        <p class="hint kboard">These are on the Board too.</p>
+        <details id="kdone"><summary>Done (<span id="kdn">0</span>)</summary><ul id="kdonel"></ul></details>
+      </section>
+      <div id="klists"></div>
+      <form id="knl" class="row card">
+        <input id="knln" placeholder="New checklist name" aria-label="New checklist name">
+        <button>Start a checklist</button>
+      </form>
+      <section id="kpeople" class="list">
+        <h2>Preschools and care</h2>
+        <div id="kpeoplel"></div>
+        <div class="row"><button type="button" class="sec" id="kpadd">+ Add a school or carer</button></div>
+      </section>
+    </div>
+
+    <div id="v-contacts" class="view" hidden>
+      <h2>Contacts</h2>
+      <div class="bxtop">
+        <input id="ctq" type="search" placeholder="Find a person or company" aria-label="Search contacts" autocomplete="off">
+        <button type="button" id="ctadd">+ New contact</button>
+      </div>
+      <div class="chips ctchips" id="ctgrps"></div>
+      <div id="contacts"></div>
+    </div>
+
     <div id="v-reno" class="view" hidden>
       <div class="seg" id="rseg">
         <button type="button" data-g="purchase" aria-pressed="true">Purchase</button>
@@ -136,6 +179,18 @@
         <div class="scroll"><table id="cmp" class="cmp"></table></div>
       </div>
       <div id="r-package" hidden><article id="pkg" class="doc"></article></div>
+      <div id="r-buys" hidden>
+        <p class="hint">The fixtures, tile and appliances you're buying yourselves. Tap one to add its price, link and delivery date.</p>
+        <div class="gfsum" id="bysum"></div>
+        <form id="byadd" class="card byadd">
+          <input id="byi" placeholder="What are you buying? e.g. Kitchen faucet" aria-label="Item" autocomplete="off" required>
+          <select id="byg" aria-label="Type"></select>
+          <input id="byp" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Price each $" aria-label="Price each">
+          <button>Add</button>
+        </form>
+        <div class="chips ctchips" id="bystat"></div>
+        <div id="buys"></div>
+      </div>
       <div id="r-boxes" hidden>
         <div class="bxtop">
           <input id="bxq" type="search" placeholder="What are you looking for?" aria-label="Search boxes" autocomplete="off">
@@ -208,6 +263,7 @@
     <button data-v="board" aria-pressed="true">Board</button>
     <button data-v="inbox" aria-pressed="false">Inbox <span id="inn" class="badge" hidden></span></button>
     <button data-v="lists" aria-pressed="false">Lists</button>
+    <button data-v="kids" aria-pressed="false">Kids</button>
     <button data-v="reno" aria-pressed="false" id="renotab">New house</button>
     <button data-v="gifts" aria-pressed="false">Holidays</button>
   </nav>
@@ -224,8 +280,8 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=17"></script>
+<script src="config.js?v=18"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
