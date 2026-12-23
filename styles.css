@@ -274,6 +274,12 @@ mark{background:var(--band);color:#1c1a2e;border-radius:3px;padding:0 2px}
 @media(max-width:600px){.fdadd{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fdadd #fdw,.fdadd button{grid-column:1/-1}}
 .mvd{display:grid;gap:6px}.mvd .lbl{font-size:13px;font-weight:600;color:var(--mut)}.gfyears{margin:0 0 12px}
 
+/* views inside Moving and Renovation */
+.subseg{display:flex;gap:20px;margin:0 0 14px;border-bottom:1px solid var(--line)}
+.subseg[hidden]{display:none}
+.subseg button{background:none;color:var(--mut);border-radius:0;padding:0 2px;min-height:42px;font-size:15px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.subseg button[aria-pressed=true]{color:var(--ink);border-color:var(--acc)}
+
 /* search everything */
 .topb{display:flex;gap:8px;align-items:center}
 .srch{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}

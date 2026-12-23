@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
@@ -99,12 +99,11 @@
 
     <div id="v-reno" class="view" hidden>
       <div class="seg" id="rseg">
-        <button type="button" data-r="purchase" aria-pressed="true">Purchase</button>
-        <button type="button" data-r="bids" aria-pressed="false">Bids</button>
-        <button type="button" data-r="compare" aria-pressed="false">Compare</button>
-        <button type="button" data-r="package" aria-pressed="false">Package</button>
-        <button type="button" data-r="boxes" aria-pressed="false">Boxes</button>
+        <button type="button" data-g="purchase" aria-pressed="true">Purchase</button>
+        <button type="button" data-g="moving" aria-pressed="false">Moving</button>
+        <button type="button" data-g="renovation" aria-pressed="false">Renovation</button>
       </div>
+      <div class="subseg" id="rsub" hidden></div>
       <div id="r-purchase">
         <section class="card">
           <article id="pnotes" class="doc"></article>
@@ -157,6 +156,10 @@
             <button type="button" id="lbgo">Print labels</button>
           </div>
         </section>
+      </div>
+      <div id="r-address" hidden>
+        <p class="hint">Everyone who needs the new address. Tick each one off once it's changed.</p>
+        <div id="addrlists"></div>
       </div>
       <p class="rname"><button type="button" class="sec" id="rname">Rename this tab</button></p>
     </div>
@@ -221,8 +224,8 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=16"></script>
+<script src="config.js?v=17"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

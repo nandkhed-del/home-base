@@ -511,31 +511,37 @@ $("aaf").addEventListener("change", () => { for (const f of $("aaf").files) S.st
 $("aas").addEventListener("click", e => { const x = e.target.closest(".att-x"); if (x) { S.stage.splice(Number(x.dataset.i), 1); renderStage(); } });
 
 // ---------- checklists ----------
-function renderLists(){
-  const names = [...new Set([...S.tasks.filter(t => t.checklist).map(t => t.checklist), ...S.newLists])];
-  $("lists").innerHTML = names.map(name => {
-    const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || a.title.localeCompare(b.title));
-    const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
-    return `<section class="list" data-list="${esc(name)}">
+// Any checklist with "address" in its name shows under New house > Moving instead of the Lists tab.
+const isAddr = name => /\baddress/i.test(name || "");
+function listHtml(name){
+  const items = S.tasks.filter(t => t.checklist === name).sort((a,b) => (a.done - b.done) || a.title.localeCompare(b.title));
+  const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
+  return `<section class="list" data-list="${esc(name)}">
 <h2>${esc(name)} <small>${done} of ${items.length}</small></h2>
 <div class="bar"><i style="width:${pct}%"></i></div>
 <ul>${items.map(row).join("")}</ul>
 <form class="row additem"><input placeholder="Add to ${esc(name)}" aria-label="Add to ${esc(name)}"><button>Add</button></form>
 </section>`;
-  }).join("") || `<p class="empty">No checklists yet.</p>`;
-  fillFiles($("lists"));
 }
-$("lists").addEventListener("submit", async e => {
+function renderLists(){
+  const names = [...new Set([...S.tasks.filter(t => t.checklist).map(t => t.checklist), ...S.newLists])];
+  const addr = names.filter(isAddr), rest = names.filter(n => !isAddr(n));
+  $("lists").innerHTML = rest.map(listHtml).join("") || `<p class="empty">No checklists yet.</p>`;
+  $("addrlists").innerHTML = (addr.length ? addr : ["Address updates"]).map(listHtml).join("");
+  fillFiles($("lists")); fillFiles($("addrlists"));
+}
+for (const root of [$("lists"), $("addrlists")]) root.addEventListener("submit", async e => {
   e.preventDefault();
   const sec = e.target.closest(".list"), inp = e.target.querySelector("input"), title = inp.value.trim(); if (!title) return;
   const name = sec.dataset.list, sample = S.tasks.find(t => t.checklist === name);
   inp.value = "";
-  await run(sb.from("tasks").insert({ title, checklist: name, area: sample?.area || "Home & help", owner: sample?.owner || "Both" }));
+  await run(sb.from("tasks").insert({ title, checklist: name, area: sample?.area || (isAddr(name) ? "Move" : "Home & help"), owner: sample?.owner || "Both" }));
   S.newLists = S.newLists.filter(n => n !== name); loadAll();
 });
 $("nl").addEventListener("submit", e => {
   e.preventDefault(); const n = $("nln").value.trim(); if (!n) return;
   if (!S.newLists.includes(n)) S.newLists.push(n); $("nln").value = ""; renderLists();
+  if (isAddr(n)) { showView("reno"); showR("address"); }
 });
 
 // ---------- renovation ----------
@@ -553,12 +559,24 @@ const BSTAT = ["Invited","Walkthrough","Bid received","Declined","Selected"];
 const num = v => (v === null || v === undefined || v === "") ? null : Number(v);
 const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === item) || {};
 
+// The house tab has three sections; Moving and Renovation each hold a few views. showR takes a view name.
+const RGROUPS = {
+  purchase: [["purchase","Purchase"]],
+  moving: [["boxes","Boxes"],["address","Address updates"]],
+  renovation: [["bids","Bids"],["compare","Compare"],["package","Package"]]
+};
+const rlast = {};
 function showR(r){
   S.rview = r;
-  for (const x of $("rseg").children) x.setAttribute("aria-pressed", x.dataset.r === r);
-  for (const v of ["purchase","bids","compare","package","boxes"]) $("r-"+v).hidden = v !== r;
+  const g = Object.keys(RGROUPS).find(k => RGROUPS[k].some(([v]) => v === r)), views = RGROUPS[g];
+  rlast[g] = r;
+  for (const x of $("rseg").children) x.setAttribute("aria-pressed", x.dataset.g === g);
+  $("rsub").hidden = views.length < 2;
+  $("rsub").innerHTML = views.map(([v, label]) => `<button type="button" data-r="${v}" aria-pressed="${v === r}">${label}</button>`).join("");
+  for (const [v] of Object.values(RGROUPS).flat()) $("r-"+v).hidden = v !== r;
 }
-$("rseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showR(b.dataset.r); });
+$("rseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showR(rlast[b.dataset.g] || RGROUPS[b.dataset.g][0][0]); });
+$("rsub").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showR(b.dataset.r); });
 
 // The house tab's name lives in the private database (docs row "house-name"), so the address never lands on GitHub.
 function renderHouseName(){ $("renotab").textContent = S.docs.find(d => d.id === "house-name")?.title || "New house"; }
@@ -1385,7 +1403,8 @@ function goTo(k, id){
   closeSearch(); document.activeElement?.blur();
   if (k === "task") {
     const t = S.tasks.find(x => x.id === id); if (!t) return;
-    showView(t.checklist ? "lists" : "board");
+    if (isAddr(t.checklist)) { showView("reno"); showR("address"); }
+    else showView(t.checklist ? "lists" : "board");
     if (!t.checklist) { S.who = "All"; S.area = "All"; chips(); if (t.done) $("c3").closest("details").open = true; }
     S.open = id; renderAll(); flash(q1(`.task[data-id="${CSS.escape(id)}"]`));
   } else if (k === "date") { showView("board"); scrollTo(0, 0); flash(q1(`.dt [data-id="${CSS.escape(id)}"]`)?.closest(".dt") || q1(`.dt[data-id="${CSS.escape(id)}"]`)); }
