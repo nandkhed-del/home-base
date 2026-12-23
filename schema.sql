@@ -216,3 +216,43 @@ drop policy if exists "household gifts, minus surprises" on gifts;
 create policy "household gifts, minus surprises" on gifts for all
   using (is_member() and not (my_email() = any(hidden_from)) and (occasion_id is null or exists (select 1 from occasions o where o.id = gifts.occasion_id)))
   with check (is_member() and not (my_email() = any(hidden_from)) and (occasion_id is null or exists (select 1 from occasions o where o.id = gifts.occasion_id)));
+
+-- Contacts and purchases: people to call, and what we're buying ourselves for the renovation. Safe to run more than once.
+create table if not exists contacts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default '',
+  role text default '',                     -- what they do, e.g. Escrow officer
+  grp text not null default 'Other',        -- House purchase, Lenders, Inspectors, Contractors, ...
+  phone text default '',
+  email text default '',
+  address text default '',
+  website text default '',
+  notes text default '',
+  created_at timestamptz not null default now()
+);
+create table if not exists purchases (
+  id uuid primary key default gen_random_uuid(),
+  item text not null,
+  grp text not null default 'Other',        -- Lighting and electrical, Plumbing fixtures, Tile, ...
+  room text default '',
+  status text not null default 'choosing',  -- choosing, picked, ordered, delivered
+  qty numeric(10,2) not null default 1,
+  price numeric(12,2),                      -- each
+  shop text default '',
+  link text default '',
+  order_no text default '',
+  delivery date,
+  notes text default '',
+  created_at timestamptz not null default now()
+);
+alter table contacts enable row level security;
+alter table purchases enable row level security;
+drop policy if exists "household contacts" on contacts;
+create policy "household contacts" on contacts for all using (is_member()) with check (is_member());
+drop policy if exists "household purchases" on purchases;
+create policy "household purchases" on purchases for all using (is_member()) with check (is_member());
+grant select, insert, update, delete on contacts, purchases to authenticated;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'contacts') then alter publication supabase_realtime add table contacts; end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'purchases') then alter publication supabase_realtime add table purchases; end if;
+end $$;
