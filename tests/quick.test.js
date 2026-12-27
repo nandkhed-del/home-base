@@ -1,7 +1,7 @@
 // Tests for the date and quick-add logic in quick.js. Run with: npm test
 const { test, mock } = require("node:test");
 const assert = require("node:assert/strict");
-const { quick, nextDue, readDate } = require("../quick.js");
+const { quick, nextDue, readDate, addressLines } = require("../quick.js");
 
 // Every test runs as if today were Wednesday, December 23, 2026.
 mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 23, 9, 0, 0) });
@@ -69,4 +69,14 @@ test("one ticked off late skips to the next date still to come, never one in the
 });
 test("a to-do that doesn't repeat keeps its date", () => {
   assert.equal(nextDue({ due: "2026-12-27", recur: "" }), "2026-12-27");
+});
+test("splits an address into envelope lines", () => {
+  assert.deepEqual(addressLines("12 Elm St, Springfield, IL 62701"), ["12 Elm St", "Springfield, IL 62701"]);
+  assert.deepEqual(addressLines("12 Elm St, Apt 3, Springfield, IL 62701-1234"), ["12 Elm St, Apt 3", "Springfield, IL 62701-1234"]);
+  assert.deepEqual(addressLines("12 Elm St\nSpringfield IL 62701\n"), ["12 Elm St", "Springfield IL 62701"]);
+});
+test("leaves an address it can't split on one line", () => {
+  assert.deepEqual(addressLines("4 Example Lane, London"), ["4 Example Lane, London"]);
+  assert.deepEqual(addressLines(""), []);
+  assert.deepEqual(addressLines(null), []);
 });

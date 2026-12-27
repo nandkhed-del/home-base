@@ -7,7 +7,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -184,7 +184,7 @@ function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderKids(); renderContacts(); renderBuys(); renderTopics();
+  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); renderKids(); renderContacts(); renderBuys(); renderTopics();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -1305,7 +1305,7 @@ $("gfadd").addEventListener("submit", async e => {
   if (r) toast(hidden_from.length ? `Added. ${namesFor(hidden_from)} won't see it.` : "Gift added");
   loadAll();
 });
-function openOc(id){ S.oc = id; S.gopen = null; S.gstat = null; S.ggrp = "All"; $("gfset").open = false; document.activeElement?.blur(); renderGifts(); scrollTo(0, 0); }
+function openOc(id){ S.oc = id; S.gopen = null; S.gstat = null; S.ggrp = "All"; $("gfset").open = false; document.activeElement?.blur(); renderGifts(); renderAddresses(); scrollTo(0, 0); }
 $("gftiles").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "ocnew") { $("ocf").hidden = false; $("ocn").value = ""; $("ocd").value = ""; $("ocsecret").innerHTML = ""; renderOcSecret(false); $("ocn").focus(); return; }
@@ -1495,6 +1495,7 @@ $("toplan").addEventListener("click", () => { showKid("Baby"); showView("kids");
 
 // ---------- contacts ----------
 const CGROUPS = ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
+const FRIENDS = "Family and friends";
 const CTSETUP = `<p class="empty">Contacts needs a one-time setup in Supabase before it can save anything. Run the Contacts and purchases part of schema.sql in the SQL Editor, then reopen the app.</p>`;
 const webUrl = v => { const u = fixUrl(v); return u.startsWith("http") ? u : ""; };
 const mapUrl = a => "https://maps.google.com/?q=" + encodeURIComponent(a);
@@ -1513,7 +1514,7 @@ function contactCard(c, ws, editable = true){
 <div class="cth">${`<button type="button" class="ctn"${editable && !c.bid ? ` aria-expanded="${open}"` : ""}><b>${mark(c.name || "New contact", ws)}</b>${c.role ? `<span>${mark(c.role, ws)}</span>` : ""}</button>`}
 ${tel ? `<a class="ctb call" href="tel:${esc(tel)}" aria-label="Call ${esc(c.name)}">Call</a><a class="ctb" href="sms:${esc(tel)}" aria-label="Text ${esc(c.name)}">Text</a>` : ""}${c.email ? `<a class="ctb" href="mailto:${esc(c.email)}" aria-label="Email ${esc(c.name)}">Email</a>` : ""}</div>
 ${!open ? `${c.phone || c.address || web ? `<p class="ctd">${[c.phone && esc(c.phone), c.address && `<a href="${esc(mapUrl(c.address))}" target="_blank" rel="noopener">${esc(c.address)}</a>`, web && `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`].filter(Boolean).join(" · ")}</p>` : ""}${c.notes ? `<p class="nt">${mark(c.notes, ws)}</p>` : ""}${c.bid ? `<p class="ctd">From Bids. Tap the name to open it there.</p>` : ""}`
-: `<div class="edit"><div class="g">${f("name", "Name")}${f("role", "What they do", "text", "e.g. Escrow officer")}</div>
+: `<div class="edit"><div class="g">${f("name", "Name")}${c.grp === FRIENDS ? f("role", "Who they are", "text", "e.g. College friends") : f("role", "What they do", "text", "e.g. Escrow officer")}</div>
 <label>Group<select data-ct="grp">${opts(CGROUPS, c.grp)}</select></label>
 <div class="g">${f("phone", "Phone", "tel")}${f("email", "Email", "email")}</div>
 <div class="g">${f("address", "Address")}${f("website", "Website")}</div>
@@ -1554,7 +1555,37 @@ $("copen").addEventListener("click", () => showView("contacts"));
 $("ctadd").addEventListener("click", () => newContact());
 $("ctq").addEventListener("input", () => { S.ctq = $("ctq").value; renderContacts(); });
 $("ctgrps").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.ctgrp = b.dataset.g; renderContacts(); } });
-$("contacts").addEventListener("click", async e => {
+// Friends and family addresses, on the Holidays page. These are the Contacts in the Family and friends group,
+// so an address is only ever kept in one place. Tapping a name opens the same edit card as Contacts.
+function renderAddresses(){
+  $("gfaddr").hidden = !!S.oc;
+  $("adnew").hidden = S.contactsMissing;
+  const l = S.contacts.filter(c => c.grp === FRIENDS).sort((a, b) => a.name.localeCompare(b.name));
+  $("adn").textContent = l.length || "";
+  $("adl").innerHTML = S.contactsMissing ? CTSETUP : l.length ? l.map(c => {
+    if (S.openContact === c.id) return contactCard(c, []);
+    const a = addressLines(c.address);
+    return `<article class="ct ad" data-id="${esc(c.id)}"><div class="cth"><button type="button" class="ctn" aria-expanded="false"><b>${esc(c.name || "New contact")}</b>${c.role ? `<span>${esc(c.role)}</span>` : ""}</button>${a.length ? `<button type="button" class="ctb ad-copy" aria-label="Copy the address for ${esc(c.name)}">Copy</button>` : ""}</div>
+<p class="ctd">${a.length ? `<a href="${esc(mapUrl(a.join(", ")))}" target="_blank" rel="noopener">${a.map(esc).join("<br>")}</a>` : "No address yet. Tap the name to add one."}</p></article>`;
+  }).join("") : `<p class="empty">No addresses yet. Add the people you send cards and gifts to.</p>`;
+}
+$("adf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const name = $("adname").value.trim(), address = addressLines($("adtext").value).join(", "); if (!name) return;
+  const made = await run(sb.from("contacts").insert({ name, address, grp: FRIENDS }).select().single());
+  if (!made) return;
+  if (!S.contacts.some(c => c.id === made.id)) S.contacts.push(made);
+  $("adname").value = ""; $("adtext").value = ""; $("adnew").open = false; document.activeElement?.blur(); renderAll();
+  toast("Added " + name);
+});
+$("adl").addEventListener("click", async e => {
+  if (!e.target.closest(".ad-copy")) return;
+  const c = S.contacts.find(x => x.id === e.target.closest(".ct").dataset.id); if (!c) return;
+  try { await navigator.clipboard.writeText([c.name, ...addressLines(c.address)].join("\n")); toast("Copied " + c.name); }
+  catch { toast("Couldn't copy. Press and hold the address instead."); }
+});
+// The Contacts page and the address list on Holidays share these.
+for (const box of ["contacts", "adl"]) $(box).addEventListener("click", async e => {
   const card = e.target.closest(".ct"); if (!card) return; const id = card.dataset.id;
   if (e.target.closest(".ctn")) {
     if (id.startsWith("bid:")) { goTo("bid", id.slice(4)); return; }
@@ -1568,7 +1599,7 @@ $("contacts").addEventListener("click", async e => {
     toast("Deleted " + (c.name || "contact"), () => run(sb.from("contacts").insert(c)).then(loadAll));
   }
 });
-$("contacts").addEventListener("change", async e => {
+for (const box of ["contacts", "adl"]) $(box).addEventListener("change", async e => {
   const card = e.target.closest(".ct"), k = e.target.dataset.ct; if (!card || !k) return;
   const c = S.contacts.find(x => x.id === card.dataset.id); if (!c) return;
   c[k] = e.target.value.trim();

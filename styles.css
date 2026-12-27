@@ -379,3 +379,8 @@ body.sopen{overflow:hidden}
   main{padding-top:12px}
   .cols{margin-top:14px}
 }
+
+/* Friends and family addresses (Holidays) */
+#gfaddr{margin-top:26px}
+#adf{display:grid;gap:8px;margin-top:10px}
+.ad .ctd{line-height:1.45;margin-top:2px}
