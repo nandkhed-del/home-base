@@ -4,7 +4,7 @@
 // config.js can ask for the "everyday" layout: a second household's copy, with Health and Travel instead of the house and kids tabs.
 const EVERYDAY = (window.HOME_CONFIG || {}).layout === "everyday";
 const AREAS = EVERYDAY ? [["Home & help","#47735e"],["Money & admin","#6d6796"],["Health","#9c5566"],["Travel","#3f7491"]]
-  : [["Purchase","#2a78cc"],["Moving","#1b8fa8"],["Renovation","#8a5a2b"],["Eshaan","#d9730d"],["Baby","#d9457a"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"]];
+  : [["Purchase","#3f7491"],["Moving","#35777a"],["Renovation","#80633f"],["Eshaan","#9a6032"],["Baby","#9c5566"],["Home & help","#47735e"],["Money & admin","#6d6796"],["Work handoff","#5f6a70"]];
 // In the everyday layout the names come from the members table (see setPeople), so they are never in this file.
 let WHO = EVERYDAY ? ["Both"] : ["Both","Nandini","Aditya"];
 const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"Monthly",quarterly:"Every 3 months",semiannual:"Every 6 months",yearly:"Yearly"};
@@ -46,7 +46,7 @@ async function run(q){
 // Each successful load is saved on the phone, so the app opens straight away and still shows everything
 // (the delivery plan and contacts above all) with no signal. It only ever holds what this person was allowed to load.
 // Two copies of the app at one web address share the phone's storage, so each keeps its own.
-const CACHE_KEY = EVERYDAY ? "hb-cache-everyday" : "hb-cache", WHO_KEY = EVERYDAY ? "hb-who-everyday" : "hb-who", CAL_KEY = "hb-cal-everyday", BACKUP_KEY = EVERYDAY ? "hb-backup-everyday" : "hb-backup";
+const CACHE_KEY = EVERYDAY ? "hb-cache-everyday" : "hb-cache", WHO_KEY = EVERYDAY ? "hb-who-everyday" : "hb-who", CAL_KEY = EVERYDAY ? "hb-cal-everyday" : "hb-cal", BACKUP_KEY = EVERYDAY ? "hb-backup-everyday" : "hb-backup";
 const CACHED = ["tasks","dates","inbox","bids","lines","docs","links","boxes","gifts","members","occs","contacts","buys","boxesMissing","giftsMissing","contactsMissing","buysMissing"];
 function clearCache(){ try { localStorage.removeItem(CACHE_KEY); } catch {} }
 function saveCache(){
@@ -283,7 +283,7 @@ function renderBoard(){
   fillFiles($("v-board"));
 }
 
-// ---------- calendar (everyday layout) ----------
+// ---------- calendar ----------
 // To-dos on their due dates, later turns of repeating ones, big dates, and holidays and birthdays.
 const calMonthOf = s => s.slice(0, 7);
 function occDates(o, from, to){
@@ -1945,10 +1945,9 @@ if (EVERYDAY) {
   for (const b of $("tabs").children) b.hidden = ["reno","kids"].includes(b.dataset.v);
   $("hseg").querySelector('[data-h="Work handoff"]').hidden = true;
   $("dl").placeholder = "e.g. Trip to see family";
-  $("calseg").hidden = false;
-  let on = ""; try { on = localStorage.getItem(CAL_KEY); } catch {}
-  if (on) showCal(true);
 }
+let calOn = ""; try { calOn = localStorage.getItem(CAL_KEY); } catch {}
+if (calOn) showCal(true);
 // Phones start with the later to-dos folded away; wide screens have room for all three columns.
 for (const id of ["f1","f2"]) $(id).open = matchMedia("(min-width:901px)").matches;
 
