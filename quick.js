@@ -44,6 +44,12 @@ const AREA_WORDS = [
   ["Money & admin", /\b(tax(es)?|bill|insurance|bank|renew\w*|invoice|irs|dmv|passport)\b/i],
   ["Work handoff", /\b(handoff|leave|ooo)\b/i]
 ];
+// Areas for the everyday layout (see config.js), which has Health and Travel instead of the house and kids tabs.
+const EVERYDAY_WORDS = [
+  ["Health", /\b(doctor|dr|dentist|dental|medicines?|medications?|prescriptions?|refills?|pharmacy|check-?up|physical|blood test|lab|x-?ray|mri|vaccines?|flu shot|eye exam|glasses|therapy|therapist|cardiolog\w*|dermatolog\w*|medicare)\b/i],
+  ["Travel", /\b(flights?|hotel|airport|trip|travel|passports?|visas?|luggage|suitcase|itinerary|cruise|rental car|boarding)\b/i],
+  ["Money & admin", /\b(tax(es)?|bills?|insurance|bank|renew\w*|invoice|irs|dmv|social security)\b/i]
+];
 function future(y, m, d, yearGiven){
   let dt = new Date(y, m, d);
   if (dt.getMonth() !== m) return null;
@@ -71,6 +77,25 @@ function readDate(text){
   }
   return null;
 }
+// The six (or fewer) weeks a month calendar shows, Sunday first, as dates.
+function monthDays(y, m){
+  const first = new Date(y, m, 1), last = new Date(y, m + 1, 0), n = first.getDay() + last.getDate();
+  return Array.from({ length: Math.ceil(n / 7) * 7 }, (_, i) => iso(new Date(y, m, 1 - first.getDay() + i)));
+}
+// Dates between two days when a repeating to-do comes round again, after the one it's due on now.
+function repeatsIn(t, from, to){
+  const months = { monthly:1, quarterly:3, semiannual:6, yearly:12 }[t.recur], step = { weekly:7, biweekly:14 }[t.recur], out = [];
+  if (!t.due || (!months && !step)) return out;
+  const b = parse(t.due), day = b.getDate();
+  for (let n = 1; n < 3000; n++) {
+    let d;
+    if (step) d = new Date(b.getFullYear(), b.getMonth(), day + step * n);
+    else { d = new Date(b.getFullYear(), b.getMonth() + months * n, 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    const s = iso(d); if (s > to) break;
+    if (s >= from) out.push(s);
+  }
+  return out;
+}
 const stem = w => w.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
 const SKIP = new Set(["date","day","the","of","to","is","now","move","chan","set","upda","push","our","my"]);
 // "close date Feb 5" or "move closing to Feb 5" changes a big date whose name has every word you typed.
@@ -82,7 +107,7 @@ function matchBigDate(rest, dates){
   return hits.length === 1 ? hits[0] : null;
 }
 // Works out what pressing Add will do with the typed words.
-function quick(text, dates, who){
+function quick(text, dates, who, areas = AREA_WORDS){
   const out = { title: text.trim() };
   const d = readDate(out.title);
   if (d) {
@@ -92,7 +117,7 @@ function quick(text, dates, who){
   }
   const name = (who || []).find(n => new RegExp("^" + n + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + n + "\\b", "i").test(out.title));
   if (name) { out.owner = name; out.title = out.title.replace(new RegExp("^" + name + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + name + "\\b", "i"), " ").trim(); }
-  const ar = AREA_WORDS.find(([, re]) => re.test(out.title));
+  const ar = areas.find(([, re]) => re.test(out.title));
   if (ar) out.area = ar[0];
   out.title = out.title.charAt(0).toUpperCase() + out.title.slice(1);
   return out;
@@ -106,6 +131,6 @@ function addressLines(a){
   return m ? [m[1], m[2]] : s ? [s] : [];
 }
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick };
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);

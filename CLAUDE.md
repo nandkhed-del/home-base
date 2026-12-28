@@ -11,6 +11,7 @@ A phone-first family app: plain HTML, CSS and JavaScript on GitHub Pages, with S
 
 ## When you change the app
 - Bump the version in three places together: `CACHE` in `sw.js`, and the `?v=` numbers in `index.html`. Add any new file to `SHELL` in `sw.js`.
+- `everyday/` is a second household's copy: the same code with its own `config.js` and database, using the "everyday" layout (`EVERYDAY` in `app.js`). After changing `index.html`, run `npm run everyday`. Check both layouts, and remember a new table has to be added to both databases.
 - New database tables: add an idempotent block at the end of `schema.sql`, load the table on its own in `loadAll()` so the app still works before the SQL is run, and add it to `CACHED` and `BK` in `app.js` so it is kept for offline use and included in backups.
 - Saves go through `run()`, which reports a failure and reloads so the screen never shows something that wasn't saved.
 - Pure logic (dates, quick add, repeats) goes in `quick.js` with a test in `tests/`. Run `npm test` before opening a pull request.

@@ -1,13 +1,17 @@
 // Home base — shared family to-dos, inbox, checklists and the new house, backed by Supabase.
 {
 // Every to-do and checklist belongs to one area, and every area is a section in the app (see SECTIONS).
-const AREAS = [["Purchase","#2a78cc"],["Moving","#1b8fa8"],["Renovation","#8a5a2b"],["Eshaan","#d9730d"],["Baby","#d9457a"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"]];
-const WHO = ["Both","Nandini","Aditya"];
+// config.js can ask for the "everyday" layout: a second household's copy, with Health and Travel instead of the house and kids tabs.
+const EVERYDAY = (window.HOME_CONFIG || {}).layout === "everyday";
+const AREAS = EVERYDAY ? [["Home & help","#47735e"],["Money & admin","#6d6796"],["Health","#9c5566"],["Travel","#3f7491"]]
+  : [["Purchase","#3f7491"],["Moving","#35777a"],["Renovation","#80633f"],["Eshaan","#9a6032"],["Baby","#9c5566"],["Home & help","#47735e"],["Money & admin","#6d6796"],["Work handoff","#5f6a70"]];
+// In the everyday layout the names come from the members table (see setPeople), so they are never in this file.
+let WHO = EVERYDAY ? ["Both"] : ["Both","Nandini","Aditya"];
 const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"Monthly",quarterly:"Every 3 months",semiannual:"Every 6 months",yearly:"Yearly"};
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -20,7 +24,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null, cachedAt:null, bkFile:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, healthEdit:null, cal:false, calDay:null, calMonth:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null, cachedAt:null, bkFile:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -41,7 +45,8 @@ async function run(q){
 // ---------- the copy kept on this phone ----------
 // Each successful load is saved on the phone, so the app opens straight away and still shows everything
 // (the delivery plan and contacts above all) with no signal. It only ever holds what this person was allowed to load.
-const CACHE_KEY = "hb-cache";
+// Two copies of the app at one web address share the phone's storage, so each keeps its own.
+const CACHE_KEY = EVERYDAY ? "hb-cache-everyday" : "hb-cache", WHO_KEY = EVERYDAY ? "hb-who-everyday" : "hb-who", CAL_KEY = EVERYDAY ? "hb-cal-everyday" : "hb-cal", BACKUP_KEY = EVERYDAY ? "hb-backup-everyday" : "hb-backup";
 const CACHED = ["tasks","dates","inbox","bids","lines","docs","links","boxes","gifts","members","occs","contacts","buys","boxesMissing","giftsMissing","contactsMissing","buysMissing"];
 function clearCache(){ try { localStorage.removeItem(CACHE_KEY); } catch {} }
 function saveCache(){
@@ -171,7 +176,7 @@ async function loadAll(){
 function showView(v){
   S.view = v;
   for (const x of $("tabs").children) x.setAttribute("aria-pressed", x.dataset.v === v);
-  for (const k of ["board","inbox","kids","reno","house","gifts","contacts"]) $("v-"+k).hidden = k !== v;
+  for (const k of ["board","inbox","kids","reno","house","gifts","contacts","health","travel"]) $("v-"+k).hidden = k !== v;
   $("app").classList.toggle("sub", v !== "board");
   renderTitle();
   $("copen").setAttribute("aria-pressed", v === "contacts");
@@ -179,12 +184,12 @@ function showView(v){
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showView(b.dataset.v); });
 // The header names the page you're on. Big dates and Sign out show on Today only.
-function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes to sort", kids:"Kids", reno:$("renotab").textContent, house:"Household", gifts:"Holidays", contacts:"Contacts" }[S.view]; }
+function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes to sort", kids:"Kids", reno:$("renotab").textContent, house:"Household", gifts:"Holidays", contacts:"Contacts", health:"Health", travel:"Travel" }[S.view]; }
 
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); renderKids(); renderContacts(); renderBuys(); renderTopics();
+  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else renderKids(); renderContacts(); renderBuys(); renderTopics();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -198,7 +203,7 @@ function renderDates(){
 }
 async function moveDate(d, date){
   const was = d.date; if (was === date) return;
-  d.date = date; renderDates();
+  d.date = date; renderDates(); renderCal();
   await run(sb.from("dates").update({ date }).eq("id", d.id));
   toast(`${d.label} moved to ${fmt(date)}`, async () => { d.date = was; renderDates(); await run(sb.from("dates").update({ date: was }).eq("id", d.id)); });
 }
@@ -234,9 +239,16 @@ function chips(){
   $("who").innerHTML = ["All",...WHO].map(v => `<button type="button" data-w="${esc(v)}" aria-pressed="${v===S.who}">${v==="All"?"Everyone":v==="Both"?"Shared":esc(v)}</button>`).join("");
 }
 // The filter stays as you left it on this phone.
-try { const w = localStorage.getItem("hb-who"); if (["All", ...WHO].includes(w)) S.who = w; } catch {}
-chips();
-$("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; try { localStorage.setItem("hb-who", S.who); } catch {} chips(); renderBoard(); } });
+function savedWho(){ try { const w = localStorage.getItem(WHO_KEY); S.who = ["All", ...WHO].includes(w) ? w : "All"; } catch {} }
+savedWho(); chips();
+// In the everyday layout, the people are whoever has a name in the members table.
+function setPeople(){
+  if (!EVERYDAY) return;
+  const l = ["Both", ...new Set(S.members.map(m => String(m.name || "").trim()).filter(n => n && n !== "Both" && n !== "All"))];
+  if (l.join("\n") === WHO.join("\n")) return;
+  const v = $("o").value; WHO = l; $("o").innerHTML = opts(WHO, WHO.includes(v) ? v : "Both"); savedWho(); chips();
+}
+$("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; try { localStorage.setItem(WHO_KEY, S.who); } catch {} chips(); renderBoard(); } });
 
 function row(t){
   const late = t.due && !t.done && days(t.due) < 0, open = S.open === t.id;
@@ -267,12 +279,71 @@ function renderBoard(){
   b.forEach((l,i) => { $("c"+i).innerHTML = l.length ? l.map(row).join("") : `<li class="empty">Nothing here.</li>`; $("n"+i).textContent = l.length; });
   const dn = vis.filter(t => t.done).sort((x,y) => String(y.done_at||"").localeCompare(String(x.done_at||""))).slice(0,50);
   $("c3").innerHTML = dn.map(row).join(""); $("dn").textContent = vis.filter(t => t.done).length;
+  renderCal();
   fillFiles($("v-board"));
 }
 
+// ---------- calendar ----------
+// To-dos on their due dates, later turns of repeating ones, big dates, and holidays and birthdays.
+const calMonthOf = s => s.slice(0, 7);
+function occDates(o, from, to){
+  const yearly = md => { const out = []; for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) out.push(`${y}-${md === "02-29" && new Date(y, 2, 0).getDate() === 28 ? "02-28" : md}`); return out; };
+  const l = o.kind === "family" ? ocEntries(o).flatMap(e => yearly(e.md).map(d => [d, (e.kind === "anniversary" ? "💍 " : "🎂 ") + e.who]))
+    : ocMoving(o) ? movingDates(o).map(d => [d, ocIcon(o) + " " + o.name])
+    : o.date ? (o.yearly ? yearly(o.date.slice(5)) : [o.date]).map(d => [d, ocIcon(o) + " " + o.name]) : [];
+  return l.filter(([d]) => d >= from && d <= to);
+}
+// Everything between two days, as { date: [{ c: color, h: html }] }.
+function calItems(from, to){
+  const out = {}, add = (d, c, h) => { if (d && d >= from && d <= to) (out[d] = out[d] || []).push({ c, h }); };
+  for (const d of S.dates) add(d.date, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.label)}</b><span>Big date</span></li>`);
+  for (const o of S.occs) for (const [d, name] of occDates(o, from, to)) add(d, "var(--occ)", `<li class="cali" style="--c:var(--occ)"><button type="button" class="cal-oc" data-id="${esc(o.id)}">${esc(name)}</button><span>Holidays</span></li>`);
+  const mine = S.tasks.filter(t => S.who === "All" || t.owner === S.who || (S.who !== "Both" && t.owner === "Both"));
+  for (const t of mine.sort((a, b) => a.done - b.done || a.title.localeCompare(b.title))) {
+    add(t.due, t.done ? "var(--line)" : col(t.area), row(t));
+    if (!t.done && t.recur) for (const d of repeatsIn(t, from, to)) add(d, col(t.area), `<li class="cali" style="--c:${col(t.area)}"><b>${esc(t.title)}</b><span>Comes round again (${esc(RECUR[t.recur] || "").toLowerCase()})</span></li>`);
+  }
+  return out;
+}
+function showCal(on){
+  S.cal = on; S.open = null;
+  for (const b of $("calseg").children) b.setAttribute("aria-pressed", String((b.dataset.c === "cal") === on));
+  $("cal").hidden = !on; $("bcols").hidden = $("bdone").hidden = on;
+  renderBoard();
+}
+function goDay(d){ S.calDay = d; S.calMonth = calMonthOf(d); }
+function renderCal(){
+  if (!S.cal) { $("call").innerHTML = ""; return; }
+  if (!S.calDay) goDay(today());
+  const [y, m] = S.calMonth.split("-").map(Number), l = monthDays(y, m - 1), now = today();
+  const from = S.calDay < l[0] ? S.calDay : l[0], to = S.calDay > l[l.length - 1] ? S.calDay : l[l.length - 1], items = calItems(from, to);
+  $("calm").textContent = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month:"long", year:"numeric" });
+  $("calg").innerHTML = l.map(d => {
+    const it = items[d] || [], long = parse(d).toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric" });
+    return `<button type="button" data-d="${d}" class="${calMonthOf(d) === S.calMonth ? "" : "off"}${d === now ? " now" : ""}" aria-pressed="${d === S.calDay}"${d === now ? ' aria-current="date"' : ""} aria-label="${esc(long)}, ${it.length ? it.length + (it.length === 1 ? " thing" : " things") : "nothing"}"><b>${Number(d.slice(8))}</b><span>${it.slice(0, 3).map(x => `<i style="background:${x.c}"></i>`).join("")}${it.length > 3 ? "<em>+</em>" : ""}</span></button>`;
+  }).join("");
+  const day = items[S.calDay] || [];
+  $("cald").textContent = parse(S.calDay).toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric" });
+  $("call").innerHTML = day.map(x => x.h).join("") || `<li class="empty">Nothing on this day.</li>`;
+  fillFiles($("call"));
+}
+$("calseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const on = b.dataset.c === "cal"; try { localStorage.setItem(CAL_KEY, on ? "1" : ""); } catch {} showCal(on); });
+const moveMonth = n => { const [y, m] = S.calMonth.split("-").map(Number); S.calMonth = calMonthOf(iso(new Date(y, m - 1 + n, 1))); renderCal(); };
+$("calp").addEventListener("click", () => moveMonth(-1));
+$("caln").addEventListener("click", () => moveMonth(1));
+$("calt").addEventListener("click", () => { goDay(today()); renderCal(); });
+$("calg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.open = null; goDay(b.dataset.d); renderCal(); $("calg").querySelector(`[data-d="${S.calDay}"]`)?.focus(); });
+$("call").addEventListener("click", e => { const b = e.target.closest(".cal-oc"); if (b) { showView("gifts"); openOc(b.dataset.id); } });
+$("cala").addEventListener("submit", async e => {
+  e.preventDefault(); const typed = $("calx").value.trim(); if (!typed) return;
+  const q = quick(typed), due = !q.big && q.due || S.calDay; $("calx").value = "";
+  if (await run(sb.from("tasks").insert({ title: q.big ? typed : q.title || typed, area: q.area || "Home & help", owner: q.owner || "Both", due, recur:"" }))) goDay(due);
+  loadAll();
+});
+
 async function update(id, patch){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
-  Object.assign(t, patch); renderAll();
+  Object.assign(t, patch); if (S.cal && patch.due) goDay(patch.due); renderAll();
   await run(sb.from("tasks").update(patch).eq("id", id));
 }
 async function toggleDone(id, done){
@@ -328,7 +399,7 @@ document.addEventListener("change", e => {
 });
 
 // ---------- quick add: the reading of dates, people and areas from plain words is in quick.js ----------
-const quick = text => window.HBQ.quick(text, S.dates, WHO.slice(1));
+const quick = text => window.HBQ.quick(text, S.dates, WHO.slice(1), EVERYDAY ? window.HBQ.EVERYDAY_WORDS : undefined);
 const touched = new Set();
 for (const id of ["a","o","d"]) $(id).addEventListener("change", () => touched.add(id));
 function quickHint(){
@@ -360,6 +431,7 @@ $("add").addEventListener("submit", async e => {
   }
   const made = await run(sb.from("tasks").insert(row).select().single()); await loadAll();
   if (!made || !made.id) return;
+  if (S.cal) { if (made.due) { goDay(made.due); renderCal(); } else toast("Added with no date. It's in the List view."); return; }
   // On a phone the later lists are folded shut, so say where the new to-do went.
   const n = made.due ? days(made.due) : Infinity, fold = n <= 7 ? null : $(n <= 30 ? "f1" : "f2");
   if (fold && !fold.open) toast(`Added under ${n <= 30 ? "Next 30 days" : "Later or no date"}`, () => { fold.open = true; flash(taskEl(made.id)); }, "Show");
@@ -531,7 +603,7 @@ $("aas").addEventListener("click", e => { const x = e.target.closest(".att-x"); 
 
 // ---------- checklists ----------
 // Any checklist with "address" in its name shows under New house > Moving > Address updates.
-const isAddr = name => /\baddress/i.test(name || "");
+const isAddr = name => !EVERYDAY && /\baddress/i.test(name || "");
 const KIDS = ["Eshaan","Baby"];
 const newArea = {};   // checklists just started that have no items yet
 // A checklist belongs to the area most of its items have.
@@ -580,8 +652,10 @@ function startList(n, area, root){
 
 // ---------- sections: one block of to-dos, checklists and people per area ----------
 // Kids has its own page (it also holds the delivery plan). People come from Contacts by group.
-const PEOPLE = { "Purchase":["House purchase","Lenders","Inspectors"], "Moving":["Movers and home help"], "Renovation":["Contractors"], "Eshaan":["Preschools and care"], "Baby":["Doctors and hospital"], "Home & help":["Movers and home help"] };
-const TOPICS = { "todo-purchase":"Purchase", "todo-moving":"Moving", "todo-renovation":"Renovation", "todo-home":"Home & help", "todo-money":"Money & admin", "todo-work":"Work handoff" };
+const PEOPLE = EVERYDAY ? { "Home & help":["Home help and repairs"], "Money & admin":["Money and insurance"], "Health":["Doctors and health"], "Travel":["Travel"] }
+  : { "Purchase":["House purchase","Lenders","Inspectors"], "Moving":["Movers and home help"], "Renovation":["Contractors"], "Eshaan":["Preschools and care"], "Baby":["Doctors and hospital"], "Home & help":["Movers and home help"] };
+const TOPICS = EVERYDAY ? { "todo-home":"Home & help", "todo-money":"Money & admin", "todo-health":"Health", "todo-travel":"Travel" }
+  : { "todo-purchase":"Purchase", "todo-moving":"Moving", "todo-renovation":"Renovation", "todo-home":"Home & help", "todo-money":"Money & admin", "todo-work":"Work handoff" };
 const topicEl = (id, part) => $("r-" + id).querySelector("." + part);
 for (const [id, area] of Object.entries(TOPICS)) {
   const root = $("r-" + id);
@@ -633,6 +707,7 @@ function showHousehold(area){
 $("hseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showHousehold(b.dataset.h); });
 // Opens the page an area lives on.
 function showArea(area){
+  if (EVERYDAY && (area === "Health" || area === "Travel")) { showView(area.toLowerCase()); return; }
   if (KIDS.includes(area)) { showKid(area); showView("kids"); return; }
   const id = Object.keys(TOPICS).find(k => TOPICS[k] === area) || "todo-home";
   if (RVIEWS.includes(id)) { showView("reno"); showR(id); } else { showView("house"); showHousehold(TOPICS[id]); }
@@ -1493,8 +1568,44 @@ $("knl").addEventListener("submit", e => {
 $("kpadd").addEventListener("click", () => { showView("contacts"); newContact(PEOPLE[S.kid][0]); });
 $("toplan").addEventListener("click", () => { showKid("Baby"); showView("kids"); $("kplan").open = true; renderAll(); $("kplan").scrollIntoView({ block:"start" }); });
 
+// ---------- health details (everyday layout) ----------
+// Medicines and conditions for each person, and one line each for the pharmacy, insurance and who to call.
+// Each is one docs row ("health:<key>"), so two phones can fill in different lines at once.
+function healthLines(){
+  const seen = new Set(), l = [];
+  for (const m of S.members) {
+    const n = String(m.name || "").trim(); if (!n || seen.has(n)) continue; seen.add(n);
+    const e = String(m.email).toLowerCase();
+    l.push(["meds:" + e, n + ": medicines", "Name, dose and when to take it, one per line"], ["info:" + e, n + ": allergies and conditions", "Anything a doctor would ask about"]);
+  }
+  return [...l, ["pharmacy", "Pharmacy", "Name, phone and address"], ["insurance", "Insurance", "Plan name and the number to call"], ["emergency", "Who to call in an emergency", "Name and phone"]];
+}
+const healthDoc = k => S.docs.find(d => d.id === "health:" + k);
+function renderHealth(){
+  const l = healthLines();
+  $("hlinfon").textContent = `${l.filter(([k]) => healthDoc(k)?.body.trim()).length} of ${l.length} filled in`;
+  $("hlinfol").innerHTML = l.map(([k, label, hint]) => {
+    const v = healthDoc(k)?.body.trim() || "";
+    if (S.healthEdit === k) return `<form class="pl edit" data-k="${esc(k)}"><label>${esc(label)}<textarea rows="4" placeholder="${esc(hint)}">${esc(v)}</textarea></label><div class="acts"><button type="button" class="pl-x">Cancel</button><button class="pl-s">Save</button></div></form>`;
+    return `<div class="pl" data-k="${esc(k)}"><button type="button" class="pl-go" aria-label="Edit: ${esc(label)}"><b>${esc(label)}</b><span class="pl-e">${v ? "Edit" : "Add"}</span></button><p class="${v ? "" : "mut"}">${v ? telText(v) : esc(hint)}</p></div>`;
+  }).join("");
+}
+$("hlinfol").addEventListener("click", e => {
+  if (e.target.closest(".pl-x")) { S.healthEdit = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".pl-go")) { S.healthEdit = e.target.closest(".pl").dataset.k; document.activeElement?.blur(); renderHealth(); $("hlinfol").querySelector("textarea")?.focus(); }
+});
+$("hlinfol").addEventListener("submit", async e => {
+  e.preventDefault();
+  const k = e.target.dataset.k, body = e.target.querySelector("textarea").value.trim();
+  const rec = { id:"health:" + k, title: healthLines().find(x => x[0] === k)?.[1] || "Health", body };
+  const i = S.docs.findIndex(d => d.id === rec.id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+  S.healthEdit = null; document.activeElement?.blur(); renderAll();
+  await run(sb.from("docs").upsert(rec));
+});
+
 // ---------- contacts ----------
-const CGROUPS = ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
+const CGROUPS = EVERYDAY ? ["Doctors and health","Home help and repairs","Money and insurance","Travel","Family and friends","Other"]
+  : ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
 const FRIENDS = "Family and friends";
 const CTSETUP = `<p class="empty">Contacts needs a one-time setup in Supabase before it can save anything. Run the Contacts and purchases part of schema.sql in the SQL Editor, then reopen the app.</p>`;
 const webUrl = v => { const u = fixUrl(v); return u.startsWith("http") ? u : ""; };
@@ -1514,7 +1625,7 @@ function contactCard(c, ws, editable = true){
 <div class="cth">${`<button type="button" class="ctn"${editable && !c.bid ? ` aria-expanded="${open}"` : ""}><b>${mark(c.name || "New contact", ws)}</b>${c.role ? `<span>${mark(c.role, ws)}</span>` : ""}</button>`}
 ${tel ? `<a class="ctb call" href="tel:${esc(tel)}" aria-label="Call ${esc(c.name)}">Call</a><a class="ctb" href="sms:${esc(tel)}" aria-label="Text ${esc(c.name)}">Text</a>` : ""}${c.email ? `<a class="ctb" href="mailto:${esc(c.email)}" aria-label="Email ${esc(c.name)}">Email</a>` : ""}</div>
 ${!open ? `${c.phone || c.address || web ? `<p class="ctd">${[c.phone && esc(c.phone), c.address && `<a href="${esc(mapUrl(c.address))}" target="_blank" rel="noopener">${esc(c.address)}</a>`, web && `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`].filter(Boolean).join(" · ")}</p>` : ""}${c.notes ? `<p class="nt">${mark(c.notes, ws)}</p>` : ""}${c.bid ? `<p class="ctd">From Bids. Tap the name to open it there.</p>` : ""}`
-: `<div class="edit"><div class="g">${f("name", "Name")}${c.grp === FRIENDS ? f("role", "Who they are", "text", "e.g. College friends") : f("role", "What they do", "text", "e.g. Escrow officer")}</div>
+: `<div class="edit"><div class="g">${f("name", "Name")}${c.grp === FRIENDS ? f("role", "Who they are", "text", "e.g. College friends") : f("role", "What they do", "text", EVERYDAY ? "e.g. Eye doctor" : "e.g. Escrow officer")}</div>
 <label>Group<select data-ct="grp">${opts(CGROUPS, c.grp)}</select></label>
 <div class="g">${f("phone", "Phone", "tel")}${f("email", "Email", "email")}</div>
 <div class="g">${f("address", "Address")}${f("website", "Website")}</div>
@@ -1706,6 +1817,7 @@ function searchAll(q){
   for (const l of S.links) if (has([l.title, l.grp], ws)) docHits.push({ k:"reno", id:"purchase", t:l.title, d:house + " · Documents · " + (l.grp || "Purchase and offer") });
   add(house + ": notes and documents", docHits);
   add("Delivery plan", PLAN.map(([k, label]) => [k, label, planDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body, "delivery plan"], ws)).map(([k, label, body]) => ({ k:"plan", id:k, t:label, d:"Kids · Baby", x:clip(body, ws) })));
+  if (EVERYDAY) add("Health details", healthLines().map(([k, label]) => [k, label, healthDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body], ws)).map(([k, label, body]) => ({ k:"health", id:k, t:label, d:"Health", x:clip(body, ws) })));
   add("Contacts", S.contacts.filter(c => has([c.name, c.role, c.grp, c.phone, c.email, c.address, c.notes], ws)).map(c => ({ k:"contact", id:c.id, t:c.name || "New contact", d:[c.role, c.grp, c.phone].filter(Boolean).join(" · "), x:c.notes && clip(c.notes, ws) })));
   add("Renovation purchases", S.buys.filter(b => has([b.item, b.grp, b.room, b.shop, b.order_no, b.notes], ws)).map(b => ({ k:"buy", id:b.id, t:b.item, d:[byLabel(b.status), b.room, b.shop, b.price != null && usd(byTotal(b))].filter(Boolean).join(" · "), x:b.notes && clip(b.notes, ws) })));
   add("Contractors", S.bids.filter(b => has([b.contractor, b.contact, b.notes, b.status], ws)).map(b => ({ k:"bid", id:b.id, t:b.contractor, d:b.status, x:b.notes && clip(b.notes, ws) })));
@@ -1730,7 +1842,7 @@ function searchAll(q){
 function renderSearch(){
   const q = S.sq.trim(), ws = words(q), res = searchAll(q), n = res.reduce((s, [, l]) => s + l.length, 0);
   $("sqsum").textContent = !q ? "" : n ? `${n} match${n === 1 ? "" : "es"}` : `Nothing in Home base matches "${q}".`;
-  $("sres").innerHTML = !q ? `<p class="hint">Search to-dos, checklists, notes to sort, big dates, house notes and documents, contacts, contractors, renovation purchases, the delivery plan, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
+  $("sres").innerHTML = !q ? EVERYDAY ? `<p class="hint">Search to-dos, checklists, notes to sort, big dates, health details, contacts, holidays and gifts.</p>` : `<p class="hint">Search to-dos, checklists, notes to sort, big dates, house notes and documents, contacts, contractors, renovation purchases, the delivery plan, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
     `<li><button type="button" class="sr${r.done ? " done" : ""}" data-k="${esc(r.k)}" data-id="${esc(r.id)}"><b>${mark(r.t, ws)}</b>${r.d ? `<span class="srd">${mark(r.d, ws)}</span>` : ""}${r.x ? `<span class="srx">${mark(r.x, ws)}</span>` : ""}</button></li>`).join("")}</ul>${list.length > 25 ? `<p class="hint">and ${list.length - 25} more. Add another word to narrow it down.</p>` : ""}</section>`).join("");
 }
 function openSearch(){ $("srch").hidden = false; document.body.classList.add("sopen"); $("sq").value = S.sq; renderSearch(); $("sq").focus(); $("sq").select(); }
@@ -1756,6 +1868,7 @@ function goTo(k, id){
     if (b.unpacked) $("bxdone").open = true;
     renderBoxes(); flash(q1(`.box[data-id="${CSS.escape(id)}"]`));
   } else if (k === "plan") { showKid("Baby"); showView("kids"); $("kplan").open = true; renderAll(); flash(q1(`.pl[data-k="${CSS.escape(id)}"]`)); }
+  else if (k === "health") { showView("health"); $("hlinfo").open = true; renderAll(); flash(q1(`#hlinfol .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "contact") { S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = null; showView("contacts"); renderAll(); flash($("contacts").querySelector(`.ct[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "buy") { S.bystat = "All"; S.openBuy = id; showView("reno"); showR("buys"); renderAll(); flash(q1(`.by[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "oc") { showView("gifts"); openOc(id); }
@@ -1805,11 +1918,11 @@ async function giveBackup(file){
   if (phone && navigator.canShare && navigator.canShare({ files:[file] })) await navigator.share({ files:[file], title:"Home base backup" });
   else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3); }
   S.bkFile = null; $("bkp").textContent = "Download a backup";
-  try { localStorage.setItem("hb-backup", today()); } catch {}
+  try { localStorage.setItem(BACKUP_KEY, today()); } catch {}
   backupHint();
 }
 function backupHint(){
-  let last = ""; try { last = localStorage.getItem("hb-backup") || ""; } catch {}
+  let last = ""; try { last = localStorage.getItem(BACKUP_KEY) || ""; } catch {}
   $("bkph").textContent = "Saves everything you can see here as one file, to keep in Files or Drive. Photos and attached files aren't in it." + (last ? ` Last backup from this phone: ${fmt(last)}.` : "");
 }
 backupHint();
@@ -1828,6 +1941,13 @@ $("bkp").addEventListener("click", async () => {
 });
 
 showKid(S.kid); showHousehold(S.hh); showR(S.rview);
+if (EVERYDAY) {
+  for (const b of $("tabs").children) b.hidden = ["reno","kids"].includes(b.dataset.v);
+  $("hseg").querySelector('[data-h="Work handoff"]').hidden = true;
+  $("dl").placeholder = "e.g. Trip to see family";
+}
+let calOn = ""; try { calOn = localStorage.getItem(CAL_KEY); } catch {}
+if (calOn) showCal(true);
 // Phones start with the later to-dos folded away; wide screens have room for all three columns.
 for (const id of ["f1","f2"]) $(id).open = matchMedia("(min-width:901px)").matches;
 

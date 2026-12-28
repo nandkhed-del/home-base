@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Home base</title>
-<meta name="theme-color" content="#f4b43c">
+<meta name="theme-color" content="#c5d8cb">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 
@@ -71,12 +71,24 @@
       <div class="chips" id="who"></div>
       <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="toplan" class="tosort" hidden><span>🧳 <span id="tpn"></span></span><span aria-hidden="true">›</span></button>
-      <div class="cols">
+      <div class="seg calseg" id="calseg">
+        <button type="button" data-c="list" aria-pressed="true">List</button>
+        <button type="button" data-c="cal" aria-pressed="false">Calendar</button>
+      </div>
+      <section id="cal" hidden>
+        <div class="calh"><button type="button" class="sec" id="calp" aria-label="Month before">‹</button><h2 id="calm" aria-live="polite"></h2><button type="button" class="sec" id="caln" aria-label="Month after">›</button><button type="button" class="sec" id="calt">Today</button></div>
+        <div class="calw" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="calg" id="calg"></div>
+        <h2 id="cald"></h2>
+        <ul id="call"></ul>
+        <form id="cala" class="row kadd"><input id="calx" autocomplete="off" placeholder="Add something on this day" aria-label="New to-do on this day"><button>Add</button></form>
+      </section>
+      <div class="cols" id="bcols">
         <section><h2 class="hot">This week &amp; overdue <small id="n0"></small></h2><ul id="c0"></ul></section>
         <details id="f1" class="fold"><summary>Next 30 days <small id="n1"></small></summary><ul id="c1"></ul></details>
         <details id="f2" class="fold"><summary>Later or no date <small id="n2"></small></summary><ul id="c2"></ul></details>
       </div>
-      <details><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
+      <details id="bdone"><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
       <section class="card more">
         <div class="row"><button type="button" class="sec" id="bkp">Download a backup</button><button type="button" class="sec" id="out">Sign out</button></div>
         <p class="hint" id="bkph"></p>
@@ -232,6 +244,17 @@
       <div id="r-todo-work" hidden></div>
     </div>
 
+    <!-- Health and Travel show only in the everyday layout (see config.js). -->
+    <div id="v-health" class="view" hidden>
+      <details id="hlinfo" class="fold kplan" open>
+        <summary>Health details <small id="hlinfon"></small></summary>
+        <p class="hint">Tap a line to fill it in. Phone numbers you type become tap to call.</p>
+        <div id="hlinfol"></div>
+      </details>
+      <div id="r-todo-health"></div>
+    </div>
+    <div id="v-travel" class="view" hidden><div id="r-todo-travel"></div></div>
+
     <div id="v-gifts" class="view" hidden>
       <div id="gfhome">
         <div id="gftiles" class="gftiles"></div>
@@ -284,6 +307,8 @@
     <button data-v="reno" aria-pressed="false" id="renotab">New house</button>
     <button data-v="kids" aria-pressed="false">Kids</button>
     <button data-v="house" aria-pressed="false">Household</button>
+    <button data-v="health" aria-pressed="false" hidden>Health</button>
+    <button data-v="travel" aria-pressed="false" hidden>Travel</button>
     <button data-v="gifts" aria-pressed="false">Holidays</button>
   </nav>
 </section>
@@ -299,9 +324,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=22"></script>
-<script src="supabase.js?v=22"></script>
-<script src="quick.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="supabase.js?v=23"></script>
+<script src="quick.js?v=23"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
