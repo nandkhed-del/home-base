@@ -82,6 +82,7 @@
       </div>
       <div class="chips" id="who"></div>
       <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="togro" class="tosort" hidden><span>🛒 <span id="gron"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="toplan" class="tosort" hidden><span>🧳 <span id="tpn"></span></span><span aria-hidden="true">›</span></button>
       <div class="seg calseg" id="calseg">
         <button type="button" data-c="list" aria-pressed="true">List</button>
@@ -133,6 +134,16 @@
         <p class="hint">What each of you needs when it's time. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
         <div id="kplanl"></div>
       </details>
+      <details id="kcare" class="fold kplan" hidden>
+        <summary>Care sheet <small id="kcaren"></small></summary>
+        <p class="hint">What a sitter or grandparent needs to know. Tap a line to fill it in, then send it as a message. Every line you fill in goes in the message, so leave out anything they shouldn't have.</p>
+        <div id="kcarel" class="pls"></div>
+        <div class="card caresend">
+          <label for="kcarex">For this visit (optional, not saved)</label>
+          <input id="kcarex" autocomplete="off" placeholder="Where you'll be and when you're back">
+          <button type="button" id="kcarego">Send the care sheet</button>
+        </div>
+      </details>
       <section class="list">
         <h2>To-dos <small id="ktn"></small></h2>
         <form id="kadd" class="row kadd">
@@ -169,6 +180,7 @@
         <button type="button" data-g="purchase" aria-pressed="true">Purchase</button>
         <button type="button" data-g="moving" aria-pressed="false">Moving</button>
         <button type="button" data-g="renovation" aria-pressed="false">Renovation</button>
+        <button type="button" data-g="file" aria-pressed="false">House file</button>
       </div>
       <div class="subseg" id="rsub" hidden></div>
       <div id="r-todo-purchase"></div>
@@ -243,6 +255,30 @@
         <p class="hint">Everyone who needs the new address. Tick each one off once it's changed.</p>
         <div id="addrlists"></div>
       </div>
+      <div id="r-facts" hidden>
+        <p class="hint">Where things are and who to call, so either of you can find it in a hurry. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
+        <div id="hfl" class="pls"></div>
+      </div>
+      <div id="r-things" hidden>
+        <p class="hint">One card for each appliance and system, with its model, serial number, warranty and a link to the manual or receipt.</p>
+        <form id="thf" class="row kadd">
+          <input id="thn" autocomplete="off" placeholder="Add one, e.g. Dishwasher" aria-label="New appliance or system">
+          <button>Add</button>
+        </form>
+        <div class="pick" id="thsug"></div>
+        <div id="things"></div>
+      </div>
+      <div id="r-upkeep" hidden>
+        <p class="hint">Jobs that keep the house in good shape. Ones with a date show on Today, and repeating ones come back by themselves when you tick them off.</p>
+        <form id="upf" class="row kadd upf">
+          <input id="upt" autocomplete="off" placeholder="Add a job, e.g. Clean gutters Nov 1" aria-label="New upkeep job">
+          <select id="upr" aria-label="Repeats"></select>
+          <button>Add</button>
+        </form>
+        <ul id="upl"></ul>
+        <details id="updone" class="tp-done"><summary>Done (<span id="updn">0</span>)</summary><ul id="updl"></ul></details>
+        <div id="upsug"></div>
+      </div>
       <p class="rname"><button type="button" class="sec" id="rname">Rename this tab</button></p>
     </div>
     <div id="v-house" class="view" hidden>
@@ -250,6 +286,19 @@
         <button type="button" data-h="Home &amp; help" aria-pressed="true">Home</button>
         <button type="button" data-h="Money &amp; admin" aria-pressed="false">Money</button>
         <button type="button" data-h="Work handoff" aria-pressed="false">Work</button>
+        <button type="button" data-h="Groceries" aria-pressed="false">Groceries</button>
+      </div>
+      <div id="r-groceries" hidden>
+        <form id="grf" class="row kadd">
+          <input id="gri" autocomplete="off" enterkeyhint="done" placeholder="Add milk, eggs, bananas" aria-label="Add to the grocery list">
+          <button>Add</button>
+        </form>
+        <div id="grlist"></div>
+        <section id="grusual" class="grusual" hidden>
+          <h2>Usual items <button type="button" class="sec gredit" id="gredit" aria-pressed="false">Edit</button></h2>
+          <p class="hint" id="grusualh"></p>
+          <div class="pick" id="grchips"></div>
+        </section>
       </div>
       <div id="r-todo-home"></div>
       <div id="r-todo-money" hidden></div>

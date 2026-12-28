@@ -1,0 +1,59 @@
+// Tests for the grocery list, care sheet and house file logic in quick.js. Run with: npm test
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays } = require("../quick.js");
+
+test("groceries land in the part of the shop they're found in", () => {
+  assert.equal(aisle("Bananas"), "Produce");
+  assert.equal(aisle("2 whole milk"), "Dairy and eggs");
+  assert.equal(aisle("Eggs"), "Dairy and eggs");
+  assert.equal(aisle("Sourdough bread"), "Bakery");
+  assert.equal(aisle("Chicken thighs"), "Meat and fish");
+  assert.equal(aisle("Basmati rice"), "Pantry");
+  assert.equal(aisle("Paper towels"), "Household");
+  assert.equal(aisle("Diapers size 2"), "Baby");
+  assert.equal(aisle("Birthday card"), "Other");
+});
+test("a word inside another, or a shelf version of something fresh, doesn't mislead it", () => {
+  assert.equal(aisle("Eggplant"), "Produce");
+  assert.equal(aisle("Baby spinach"), "Produce");
+  assert.equal(aisle("Ice cream"), "Frozen");
+  assert.equal(aisle("Frozen peas"), "Frozen");
+  assert.equal(aisle("Orange juice"), "Drinks");
+  assert.equal(aisle("Tomato sauce"), "Pantry");
+  assert.equal(aisle("Chicken broth"), "Pantry");
+  assert.equal(aisle("Peanut butter"), "Pantry");
+  assert.equal(aisle("Butternut squash"), "Produce");
+  assert.equal(aisle("Dish soap"), "Household");
+});
+test("every aisle an item can land in is one the list shows", () => {
+  for (const n of ["Milk", "Wipes", "Soap", "Ice", "Tea", "Jam", "Ham", "Naan", "Kale", "Oats", "Stamps"]) assert.ok(AISLES.includes(aisle(n)), n);
+});
+test("several groceries typed at once become one item each", () => {
+  assert.deepEqual(groceryItems("milk, eggs,  bananas"), ["Milk", "Eggs", "Bananas"]);
+  assert.deepEqual(groceryItems("mac and cheese\nmilk, Milk"), ["Mac and cheese", "Milk"]);
+  assert.deepEqual(groceryItems(" , "), []);
+});
+test("the care sheet message leaves out empty lines", () => {
+  assert.equal(sheetText("Care sheet", [["Bedtime", "Bath, two books, lights out at 7:30"], ["Food", " "], ["Doctor", "Dr. Example, 555-010-0000"]], "Back by 10"),
+    "Care sheet\n\nBack by 10\n\nBEDTIME\nBath, two books, lights out at 7:30\n\nDOCTOR\nDr. Example, 555-010-0000");
+  assert.equal(sheetText("Care sheet", [["Food", ""]], ""), "Care sheet");
+});
+test("an appliance survives being saved and read back", () => {
+  const t = { where: "Garage", model: "Example 50 gal", serial: "AB123", installed: "2027-02-10", warranty: "2033-02-10", link: "https://example.com/manual.pdf", notes: "Drain valve is on the left.\nAnode checked." };
+  assert.deepEqual(thingParse(thingBody(t)), t);
+  assert.equal(thingBody({ where: "Kitchen", notes: "" }), "Where: Kitchen");
+  assert.equal(thingBody({}), "");
+});
+test("lines that aren't one of the known labels stay in the notes", () => {
+  const t = thingParse("warranty: until spring 2030\nFilter: 16x25x1\nNote: runs loud");
+  assert.equal(t.warranty, "until spring 2030"); assert.equal(isDay(t.warranty), false);
+  assert.equal(t.notes, "Filter: 16x25x1\nNote: runs loud");
+  assert.equal(thingParse(null).notes, "");
+});
+test("upkeep dates count on from a day, across month ends", () => {
+  assert.equal(addDays("2027-02-04", 0), "2027-02-04");
+  assert.equal(addDays("2027-02-04", 30), "2027-03-06");
+  assert.equal(addDays("2027-12-31", 1), "2028-01-01");
+  assert.equal(isDay("2027-02-04"), true); assert.equal(isDay("Feb 4"), false);
+});
