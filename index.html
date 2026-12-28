@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
 
@@ -29,6 +29,16 @@
       <button>Sign in</button>
     </form>
     <p id="lmsg" class="msg"></p>
+  </div>
+</section>
+
+<!-- Signed in, but not on this household's list: nothing loads, so say so plainly. -->
+<section id="nomem" class="nomem" hidden>
+  <div class="loginbox">
+    <h1>Not on the list</h1>
+    <p><b id="nmwho"></b> isn't on the list for this Home base, so nothing in it can be seen or changed from this account.</p>
+    <p>If you use a different Google account for Home base, sign out and choose that one. Otherwise, ask whoever set this up to add you.</p>
+    <div class="row"><button type="button" id="nmout">Sign out</button><button type="button" class="ghost" id="nmtry">Try again</button></div>
   </div>
 </section>
 
@@ -335,9 +345,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=25"></script>
-<script src="supabase.js?v=25"></script>
-<script src="quick.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="config.js?v=26"></script>
+<script src="supabase.js?v=26"></script>
+<script src="quick.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>
