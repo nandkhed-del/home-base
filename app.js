@@ -98,6 +98,9 @@ $("gsign").addEventListener("click", async () => {
 });
 $("out").addEventListener("click", () => { if (confirm("Sign out of Home base on this phone?")) { clearCache(); sb.auth.signOut(); } });
 
+$("nmout").addEventListener("click", () => { clearCache(); sb.auth.signOut(); });
+$("nmtry").addEventListener("click", () => loadAll());
+
 sb.auth.onAuthStateChange((ev, session) => {
   if (session) { start(session); return; }
   // With no signal the sign-in can't be renewed. Show the copy saved on this phone rather than the sign-in page.
@@ -118,7 +121,7 @@ async function resume(){
   if (r.data?.session) start(r.data.session); else if (!r.error) { clearCache(); showLogin(); }
 }
 addEventListener("online", resume);
-function showLogin(){ started = false; if (chan) { sb.removeChannel(chan); chan = null; } $("app").hidden = true; $("login").hidden = false; $("lf").hidden = false; $("cf").hidden = true; $("lmsg").textContent = ""; }
+function showLogin(){ started = false; $("nomem").hidden = true; if (chan) { sb.removeChannel(chan); chan = null; } $("app").hidden = true; $("login").hidden = false; $("lf").hidden = false; $("cf").hidden = true; $("lmsg").textContent = ""; }
 
 let started = false;
 async function start(session){
@@ -165,7 +168,9 @@ async function loadAll(){
   const [ct, by] = await Promise.all([sb.from("contacts").select("*"), sb.from("purchases").select("*")]);
   S.contactsMissing = !!ct.error; S.contacts = ct.data || []; S.buysMissing = !!by.error; S.buys = by.data || [];
   if (ct.error || by.error) console.warn(ct.error || by.error);
-  if (!mb.error && !S.members.length) { clearCache(); renderAll(); status(`${S.me} isn't on the household list. Add it to the members table in Supabase.`); return; }
+  // Signed in but not on the list: the database sent nothing, so show that instead of an empty app.
+  if (!mb.error && !S.members.length) { clearCache(); status(""); $("nmwho").textContent = S.me; $("app").hidden = true; $("nomem").hidden = false; return; }
+  $("nomem").hidden = true; $("app").hidden = false;
   // Keep this load on the phone, unless part of it failed and an earlier full copy is already there.
   S.cachedAt = null;
   if (![bx, gf, mb, oc, ct, by].some(r => r.error) || !readCache(S.me)) saveCache();

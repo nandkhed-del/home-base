@@ -20,6 +20,7 @@ button{min-height:46px;border:0;border-radius:12px;padding:0 18px;background:var
 .loginbox form{display:grid;gap:10px;margin-top:16px}
 .loginbox input{background:light-dark(#fff,#24322b);border:0}
 .loginbox .msg{color:inherit}
+.nomem{min-height:100vh;display:grid;place-items:center;background:var(--band);color:var(--bandink);padding:24px}.nomem h1{font-size:36px}.nomem p{font-size:17px;margin:0 0 12px}.nomem .row{margin-top:18px}.nomem .ghost{min-height:46px;font-size:16px}
 
 /* header */
 header{background:var(--band);color:var(--bandink);padding:calc(16px + env(safe-area-inset-top)) 16px 16px}

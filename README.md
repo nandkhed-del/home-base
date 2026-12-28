@@ -66,6 +66,8 @@ This lets an assistant, such as a scheduled email sweep, read the app and add or
 In Supabase, open **SQL Editor > New query**, paste the block that starts with `-- Helper access` at the end of `schema.sql`, and click **Run**. Then make up a long random key and store only its hash: `insert into helper.keys (key_hash) values (encode(sha256(convert_to('YOUR-KEY','UTF8')),'hex'));`. Give the key itself to the assistant and never put it on GitHub. Every change is recorded in `helper.log`. To switch it off, run `delete from helper.keys;`.
 
 ## Adding someone else
+Someone who signs in without being on the list sees a "Not on the list" page and nothing else.
+
 Add their email to the `members` table in Supabase (Table Editor > members > Insert row).
 
 ## A copy for another household
