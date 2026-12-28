@@ -317,3 +317,50 @@ begin
 end $$;
 revoke all on function helper_read(text), helper_change(text, jsonb) from public;
 grant execute on function helper_read(text), helper_change(text, jsonb) to anon;
+
+-- Setup questions (everyday layout): each person can set the name the app shows for them, and nothing else on the members list.
+-- Safe to run more than once. Emails, and who is on the list, can still only be changed here in Supabase.
+revoke insert, update, delete on members from authenticated, anon;
+grant update (name) on members to authenticated;
+drop policy if exists "members set own name" on members;
+create policy "members set own name" on members for update using (lower(email) = my_email()) with check (lower(email) = my_email());
+
+-- Emails to to-dos (everyday layout): lets a private script in each person's own Gmail add to-dos, and do nothing else.
+-- Each person's script has its own key. Only a scrambled (hashed) copy is kept here. It can't read, change or delete anything.
+-- Safe to run more than once. To switch it off: delete from mail.keys;
+create schema if not exists mail;                          -- not reachable from the app or the web
+revoke all on schema mail from public;
+create table if not exists mail.keys (key_hash text primary key, email text not null, created_at timestamptz not null default now(), last_seen timestamptz);
+-- Every email already handled, so a to-do you delete doesn't come back.
+create table if not exists mail.seen (email text not null, src text not null, added boolean not null, at timestamptz not null default now(), primary key (email, src));
+alter table mail.keys enable row level security;           -- no policies: only the function below can use these
+alter table mail.seen enable row level security;
+create or replace function mail_add(key text, items jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare who text; nm text; x jsonb; s text; ttl text; dd date; own text; n int := 0; dup boolean;
+begin
+  update mail.keys k set last_seen = now() where k.key_hash = encode(sha256(convert_to(coalesce(key, ''), 'UTF8')), 'hex') returning lower(k.email) into who;
+  if who is null or not exists (select 1 from public.members m where lower(m.email) = who) then raise exception 'not allowed' using errcode = '42501'; end if;
+  if items is null or jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 20 then raise exception 'send a list of up to 20'; end if;
+  perform pg_advisory_xact_lock(hashtext('mail_add'));
+  if (select count(*) from mail.seen where email = who and at > now() - interval '1 day') + jsonb_array_length(items) > 200 then raise exception 'too many today'; end if;
+  select nullif(trim(m.name), '') into nm from public.members m where lower(m.email) = who limit 1;
+  for x in select value from jsonb_array_elements(items) loop
+    s := x ->> 'src'; ttl := left(trim(regexp_replace(coalesce(x ->> 'title', ''), '\s+', ' ', 'g')), 200);
+    if s is null or s !~ '^gmail:[A-Za-z0-9_-]{1,64}$' or ttl = '' then continue; end if;
+    if exists (select 1 from mail.seen e where e.email = who and e.src = s) then continue; end if;
+    begin dd := (x ->> 'due')::date; exception when others then dd := null; end;
+    own := case when x ->> 'both' = 'true' then 'Both' else coalesce(nm, 'Both') end;
+    -- A second reminder about the same thing on the same day doesn't add a second to-do.
+    dup := exists (select 1 from public.tasks t where not t.done and lower(t.title) = lower(ttl) and t.due is not distinct from dd);
+    insert into mail.seen (email, src, added) values (who, s, not dup);
+    if dup then continue; end if;
+    insert into public.tasks (title, area, owner, due, notes, src, attachments) values (ttl,
+      case when x ->> 'area' in ('Home & help','Money & admin','Health','Travel') then x ->> 'area' else 'Home & help' end,
+      own, dd, left(coalesce(x ->> 'notes', ''), 1000), s,
+      case when x ->> 'url' like 'https://mail.google.com/%' then jsonb_build_array(jsonb_build_object('kind','link','name','Open the email','url', left(x ->> 'url', 300))) else '[]'::jsonb end);
+    n := n + 1;
+  end loop;
+  return jsonb_build_object('added', n);
+end $$;
+revoke all on function mail_add(text, jsonb) from public;
+grant execute on function mail_add(text, jsonb) to anon;

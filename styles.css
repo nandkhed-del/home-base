@@ -401,3 +401,14 @@ body.sopen{overflow:hidden}
 .cali{background:var(--card);border-radius:14px;padding:12px 14px;border-inline-start:5px solid var(--c)}
 .cali b,.cali button{display:block;font-weight:600}.cali button{background:none;color:var(--ink);padding:0;min-height:28px;text-decoration:underline}.cali span{font-size:13px;color:var(--mut)}
 #cala{margin-top:12px}
+
+/* first-time questions */
+.ob{padding-bottom:0;z-index:21;font-size:17px;display:flex;flex-direction:column}.ob>*{width:100%;flex:none}
+.obtop{display:flex;justify-content:space-between;align-items:center;color:var(--mut);margin-bottom:18px}
+.ob h2{font-size:28px;line-height:1.15;border:0;margin-top:0;margin-bottom:6px;padding:0;outline:0}.ob p{margin-top:0;margin-bottom:16px}
+#obf{display:grid;gap:14px;margin-bottom:16px}#obf label{display:grid;gap:6px;font-weight:600}#obf input,#obf select,#obf textarea{font-size:17px;font-weight:400;min-height:52px}
+.obtips{flex-wrap:wrap;overflow:visible;margin:0}
+#obl{margin-bottom:16px}#obl:empty{display:none}#obl .cali{display:flex;justify-content:space-between;align-items:center;gap:10px}#obl .cali .att-x{text-decoration:none;font-size:22px;min-width:44px;min-height:44px}
+#obl.obtour{list-style:disc;padding-left:22px;gap:12px}
+.ob #obmsg{color:var(--acc);font-weight:600;margin-bottom:8px}#obmsg:empty{display:none}
+.obnav{display:grid;grid-template-columns:auto 1fr;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(12px + env(safe-area-inset-bottom));margin-top:auto}.obnav button{min-height:54px;font-size:17px}.obnav #obback[hidden]+#obnext{grid-column:1/-1}

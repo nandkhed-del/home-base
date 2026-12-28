@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 
@@ -90,7 +90,7 @@
       </div>
       <details id="bdone"><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
       <section class="card more">
-        <div class="row"><button type="button" class="sec" id="bkp">Download a backup</button><button type="button" class="sec" id="out">Sign out</button></div>
+        <div class="row"><button type="button" class="sec" id="bkp">Download a backup</button><button type="button" class="sec" id="obgo" hidden>Setup questions</button><button type="button" class="sec" id="out">Sign out</button></div>
         <p class="hint" id="bkph"></p>
         <p class="hint" id="whoami"></p>
       </section>
@@ -322,11 +322,22 @@
   <div id="sres"></div>
 </div>
 
+<!-- First-time questions, in the everyday layout only. -->
+<div id="ob" class="srch ob" role="dialog" aria-modal="true" aria-labelledby="obh" hidden>
+  <div class="obtop"><small id="obn"></small><button type="button" class="sec" id="oblater">Finish later</button></div>
+  <h2 id="obh" tabindex="-1"></h2>
+  <p id="obp"></p>
+  <ul id="obl"></ul>
+  <form id="obf" autocomplete="off"></form>
+  <p id="obmsg" class="msg" role="alert"></p>
+  <div class="obnav"><button type="button" class="sec" id="obback">Back</button><button type="button" id="obnext">Next</button></div>
+</div>
+
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=23"></script>
-<script src="supabase.js?v=23"></script>
-<script src="quick.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="config.js?v=24"></script>
+<script src="supabase.js?v=24"></script>
+<script src="quick.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
