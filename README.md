@@ -68,7 +68,7 @@ In Supabase, open **SQL Editor > New query**, paste the block that starts with `
 Add their email to the `members` table in Supabase (Table Editor > members > Insert row).
 
 ## A copy for another household
-The `everyday` folder is the same app for a second household, such as relatives, at `https://YOUR-USERNAME.github.io/home-base/everyday/`. Its tabs are Today, Household, Health, Travel and Holidays, plus Contacts. It has its own database, so neither household can see the other's data in the app. Whoever owns the Supabase account can see what is stored in it. It gets every improvement made here, with nothing to copy across.
+The `everyday` folder is the same app for a second household, such as relatives, at `https://YOUR-USERNAME.github.io/home-base/everyday/`. Its tabs are Today, Household, Health, Travel and Holidays, plus Contacts. It has a calmer sage green look, and its own database, so neither household can see the other's data in the app. Whoever owns the Supabase account can see what is stored in it. It gets every improvement made here, with nothing to copy across.
 
 **Health** has a line for each person's medicines and one for their allergies and conditions, plus the pharmacy, insurance and who to call in an emergency. To-dos, checklists and doctors are below.
 

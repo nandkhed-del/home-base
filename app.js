@@ -3,7 +3,7 @@
 // Every to-do and checklist belongs to one area, and every area is a section in the app (see SECTIONS).
 // config.js can ask for the "everyday" layout: a second household's copy, with Health and Travel instead of the house and kids tabs.
 const EVERYDAY = (window.HOME_CONFIG || {}).layout === "everyday";
-const AREAS = EVERYDAY ? [["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Health","#c2475a"],["Travel","#2a78cc"]]
+const AREAS = EVERYDAY ? [["Home & help","#47735e"],["Money & admin","#6d6796"],["Health","#9c5566"],["Travel","#3f7491"]]
   : [["Purchase","#2a78cc"],["Moving","#1b8fa8"],["Renovation","#8a5a2b"],["Eshaan","#d9730d"],["Baby","#d9457a"],["Home & help","#178a7a"],["Money & admin","#6a57cc"],["Work handoff","#5f6675"]];
 // In the everyday layout the names come from the members table (see setPeople), so they are never in this file.
 let WHO = EVERYDAY ? ["Both"] : ["Both","Nandini","Aditya"];

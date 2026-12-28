@@ -384,3 +384,13 @@ body.sopen{overflow:hidden}
 #gfaddr{margin-top:26px}
 #adf{display:grid;gap:8px;margin-top:10px}
 .ad .ctd{line-height:1.45;margin-top:2px}
+
+/* The everyday layout (a second household's copy) has its own quiet palette: sage, warm white and soft clay. */
+.everyday{--bg:light-dark(#fbfaf6,#141a17);--ink:light-dark(#26362f,#e8ede8);--mut:light-dark(#586860,#a3b2a9);--line:light-dark(#dfe4da,#2c3832);--band:light-dark(#c5d8cb,#2a3f35);--bandink:light-dark(#22352c,#dcebe1);--acc:light-dark(#a34a39,#e39a86);--card:light-dark(#f1f4ee,#1c2420)}
+.everyday #toast button,.everyday .kind,.everyday mark{color:var(--bandink)}
+.everyday .sr mark,.everyday .srch mark{background:light-dark(#d5e5d6,#3a5446)}
+.everyday .tosort,.everyday .msg.warn{background:light-dark(#f3ead8,#3b3426);color:light-dark(#3d3423,#f0e4cb)}
+.everyday .tel,.everyday .gflink{color:light-dark(#2c6480,#9cc6da)}
+.everyday .ctb.call{background:#47735e;border-color:#47735e}
+.everyday .gfmore{color:light-dark(#47735e,#9cc4ae)}
+.everyday .ar{color:light-dark(var(--c),color-mix(in srgb,var(--c) 50%,#fff))}
