@@ -71,12 +71,25 @@
       <div class="chips" id="who"></div>
       <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="toplan" class="tosort" hidden><span>🧳 <span id="tpn"></span></span><span aria-hidden="true">›</span></button>
-      <div class="cols">
+      <!-- The calendar shows only in the everyday layout. -->
+      <div class="seg calseg" id="calseg" hidden>
+        <button type="button" data-c="list" aria-pressed="true">List</button>
+        <button type="button" data-c="cal" aria-pressed="false">Calendar</button>
+      </div>
+      <section id="cal" hidden>
+        <div class="calh"><button type="button" class="sec" id="calp" aria-label="Month before">‹</button><h2 id="calm" aria-live="polite"></h2><button type="button" class="sec" id="caln" aria-label="Month after">›</button><button type="button" class="sec" id="calt">Today</button></div>
+        <div class="calw" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="calg" id="calg"></div>
+        <h2 id="cald"></h2>
+        <ul id="call"></ul>
+        <form id="cala" class="row kadd"><input id="calx" autocomplete="off" placeholder="Add something on this day" aria-label="New to-do on this day"><button>Add</button></form>
+      </section>
+      <div class="cols" id="bcols">
         <section><h2 class="hot">This week &amp; overdue <small id="n0"></small></h2><ul id="c0"></ul></section>
         <details id="f1" class="fold"><summary>Next 30 days <small id="n1"></small></summary><ul id="c1"></ul></details>
         <details id="f2" class="fold"><summary>Later or no date <small id="n2"></small></summary><ul id="c2"></ul></details>
       </div>
-      <details><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
+      <details id="bdone"><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
       <section class="card more">
         <div class="row"><button type="button" class="sec" id="bkp">Download a backup</button><button type="button" class="sec" id="out">Sign out</button></div>
         <p class="hint" id="bkph"></p>

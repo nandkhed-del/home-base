@@ -394,3 +394,18 @@ body.sopen{overflow:hidden}
 .everyday .ctb.call{background:#47735e;border-color:#47735e}
 .everyday .gfmore{color:light-dark(#47735e,#9cc4ae)}
 .everyday .ar{color:light-dark(var(--c),color-mix(in srgb,var(--c) 50%,#fff))}
+.calseg{margin:14px 0 0}
+#cal{margin-top:14px}
+.calh{display:flex;align-items:center;gap:6px;margin-bottom:8px}.calh h2{flex:1;border:0;margin:0;padding:0 4px}.calh button{padding:0 14px}.calh #calp,.calh #caln{font-size:20px}
+.calw,.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:700px}
+.calw{font-size:13px;color:var(--mut);text-align:center;margin-bottom:4px}
+.calg{margin-bottom:22px}
+.calg button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:4px 0;background:var(--card);color:var(--ink);font-weight:500}
+.calg b{font-size:17px;line-height:1.2;font-weight:inherit}.calg .off{background:none;color:var(--mut)}
+.calg .now{box-shadow:inset 0 0 0 2px var(--ink)}.calg .now b{font-weight:800}
+.calg button[aria-pressed=true]{background:var(--band);color:var(--bandink)}
+.calg span{display:flex;gap:3px;align-items:center;height:8px}.calg i{width:7px;height:7px;border-radius:50%}.calg em{font:700 11px/8px inherit;font-style:normal}
+.cali{background:var(--card);border-radius:14px;padding:12px 14px;border-inline-start:5px solid var(--c)}
+.cali b,.cali button{display:block;font-weight:600}.cali button{background:none;color:var(--ink);padding:0;min-height:28px;text-decoration:underline}.cali span{font-size:13px;color:var(--mut)}
+#cala{margin-top:12px}
+.everyday{--occ:light-dark(#a07a35,#d9b877)}

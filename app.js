@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -24,7 +24,7 @@ if (!cfg.url || cfg.url.includes("YOUR-PROJECT")) {
 }
 const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 
-const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, healthEdit:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null, cachedAt:null, bkFile:null };
+const S = { stage:[], links:[], editingNotes:false, bids:[], lines:[], docs:[], rview:"todo-purchase", openBid:null, tasks:[], dates:[], inbox:[], who:"All", view:"board", hh:"Home & help", openLists:new Set(), open:null, converting:null, newLists:[], boxes:[], boxesMissing:false, openBox:null, bxq:"", bxroom:"All", jump:null, bxmode:"boxes", gifts:[], members:[], giftsMissing:false, me:"", occs:[], oc:null, ockind:"holiday", kid:"Baby", planEdit:null, healthEdit:null, cal:false, calDay:null, calMonth:null, contacts:[], contactsMissing:false, openContact:null, ctq:"", ctgrp:"All", buys:[], buysMissing:false, openBuy:null, bystat:"All", gopen:null, gstat:null, ggrp:"All", gyear:null, gyearFor:null, editDate:null, cachedAt:null, bkFile:null };
 let pending = false, undoFn = null, tt = null, reloadT = null, chan = null;
 
 // ---------- helpers ----------
@@ -46,7 +46,7 @@ async function run(q){
 // Each successful load is saved on the phone, so the app opens straight away and still shows everything
 // (the delivery plan and contacts above all) with no signal. It only ever holds what this person was allowed to load.
 // Two copies of the app at one web address share the phone's storage, so each keeps its own.
-const CACHE_KEY = EVERYDAY ? "hb-cache-everyday" : "hb-cache", WHO_KEY = EVERYDAY ? "hb-who-everyday" : "hb-who", BACKUP_KEY = EVERYDAY ? "hb-backup-everyday" : "hb-backup";
+const CACHE_KEY = EVERYDAY ? "hb-cache-everyday" : "hb-cache", WHO_KEY = EVERYDAY ? "hb-who-everyday" : "hb-who", CAL_KEY = "hb-cal-everyday", BACKUP_KEY = EVERYDAY ? "hb-backup-everyday" : "hb-backup";
 const CACHED = ["tasks","dates","inbox","bids","lines","docs","links","boxes","gifts","members","occs","contacts","buys","boxesMissing","giftsMissing","contactsMissing","buysMissing"];
 function clearCache(){ try { localStorage.removeItem(CACHE_KEY); } catch {} }
 function saveCache(){
@@ -203,7 +203,7 @@ function renderDates(){
 }
 async function moveDate(d, date){
   const was = d.date; if (was === date) return;
-  d.date = date; renderDates();
+  d.date = date; renderDates(); renderCal();
   await run(sb.from("dates").update({ date }).eq("id", d.id));
   toast(`${d.label} moved to ${fmt(date)}`, async () => { d.date = was; renderDates(); await run(sb.from("dates").update({ date: was }).eq("id", d.id)); });
 }
@@ -279,12 +279,71 @@ function renderBoard(){
   b.forEach((l,i) => { $("c"+i).innerHTML = l.length ? l.map(row).join("") : `<li class="empty">Nothing here.</li>`; $("n"+i).textContent = l.length; });
   const dn = vis.filter(t => t.done).sort((x,y) => String(y.done_at||"").localeCompare(String(x.done_at||""))).slice(0,50);
   $("c3").innerHTML = dn.map(row).join(""); $("dn").textContent = vis.filter(t => t.done).length;
+  renderCal();
   fillFiles($("v-board"));
 }
 
+// ---------- calendar (everyday layout) ----------
+// To-dos on their due dates, later turns of repeating ones, big dates, and holidays and birthdays.
+const calMonthOf = s => s.slice(0, 7);
+function occDates(o, from, to){
+  const yearly = md => { const out = []; for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) out.push(`${y}-${md === "02-29" && new Date(y, 2, 0).getDate() === 28 ? "02-28" : md}`); return out; };
+  const l = o.kind === "family" ? ocEntries(o).flatMap(e => yearly(e.md).map(d => [d, (e.kind === "anniversary" ? "💍 " : "🎂 ") + e.who]))
+    : ocMoving(o) ? movingDates(o).map(d => [d, ocIcon(o) + " " + o.name])
+    : o.date ? (o.yearly ? yearly(o.date.slice(5)) : [o.date]).map(d => [d, ocIcon(o) + " " + o.name]) : [];
+  return l.filter(([d]) => d >= from && d <= to);
+}
+// Everything between two days, as { date: [{ c: color, h: html }] }.
+function calItems(from, to){
+  const out = {}, add = (d, c, h) => { if (d && d >= from && d <= to) (out[d] = out[d] || []).push({ c, h }); };
+  for (const d of S.dates) add(d.date, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.label)}</b><span>Big date</span></li>`);
+  for (const o of S.occs) for (const [d, name] of occDates(o, from, to)) add(d, "var(--occ)", `<li class="cali" style="--c:var(--occ)"><button type="button" class="cal-oc" data-id="${esc(o.id)}">${esc(name)}</button><span>Holidays</span></li>`);
+  const mine = S.tasks.filter(t => S.who === "All" || t.owner === S.who || (S.who !== "Both" && t.owner === "Both"));
+  for (const t of mine.sort((a, b) => a.done - b.done || a.title.localeCompare(b.title))) {
+    add(t.due, t.done ? "var(--line)" : col(t.area), row(t));
+    if (!t.done && t.recur) for (const d of repeatsIn(t, from, to)) add(d, col(t.area), `<li class="cali" style="--c:${col(t.area)}"><b>${esc(t.title)}</b><span>Comes round again (${esc(RECUR[t.recur] || "").toLowerCase()})</span></li>`);
+  }
+  return out;
+}
+function showCal(on){
+  S.cal = on; S.open = null;
+  for (const b of $("calseg").children) b.setAttribute("aria-pressed", String((b.dataset.c === "cal") === on));
+  $("cal").hidden = !on; $("bcols").hidden = $("bdone").hidden = on;
+  renderBoard();
+}
+function goDay(d){ S.calDay = d; S.calMonth = calMonthOf(d); }
+function renderCal(){
+  if (!S.cal) { $("call").innerHTML = ""; return; }
+  if (!S.calDay) goDay(today());
+  const [y, m] = S.calMonth.split("-").map(Number), l = monthDays(y, m - 1), now = today();
+  const from = S.calDay < l[0] ? S.calDay : l[0], to = S.calDay > l[l.length - 1] ? S.calDay : l[l.length - 1], items = calItems(from, to);
+  $("calm").textContent = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month:"long", year:"numeric" });
+  $("calg").innerHTML = l.map(d => {
+    const it = items[d] || [], long = parse(d).toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric" });
+    return `<button type="button" data-d="${d}" class="${calMonthOf(d) === S.calMonth ? "" : "off"}${d === now ? " now" : ""}" aria-pressed="${d === S.calDay}"${d === now ? ' aria-current="date"' : ""} aria-label="${esc(long)}, ${it.length ? it.length + (it.length === 1 ? " thing" : " things") : "nothing"}"><b>${Number(d.slice(8))}</b><span>${it.slice(0, 3).map(x => `<i style="background:${x.c}"></i>`).join("")}${it.length > 3 ? "<em>+</em>" : ""}</span></button>`;
+  }).join("");
+  const day = items[S.calDay] || [];
+  $("cald").textContent = parse(S.calDay).toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric" });
+  $("call").innerHTML = day.map(x => x.h).join("") || `<li class="empty">Nothing on this day.</li>`;
+  fillFiles($("call"));
+}
+$("calseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const on = b.dataset.c === "cal"; try { localStorage.setItem(CAL_KEY, on ? "1" : ""); } catch {} showCal(on); });
+const moveMonth = n => { const [y, m] = S.calMonth.split("-").map(Number); S.calMonth = calMonthOf(iso(new Date(y, m - 1 + n, 1))); renderCal(); };
+$("calp").addEventListener("click", () => moveMonth(-1));
+$("caln").addEventListener("click", () => moveMonth(1));
+$("calt").addEventListener("click", () => { goDay(today()); renderCal(); });
+$("calg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.open = null; goDay(b.dataset.d); renderCal(); $("calg").querySelector(`[data-d="${S.calDay}"]`)?.focus(); });
+$("call").addEventListener("click", e => { const b = e.target.closest(".cal-oc"); if (b) { showView("gifts"); openOc(b.dataset.id); } });
+$("cala").addEventListener("submit", async e => {
+  e.preventDefault(); const typed = $("calx").value.trim(); if (!typed) return;
+  const q = quick(typed), due = !q.big && q.due || S.calDay; $("calx").value = "";
+  if (await run(sb.from("tasks").insert({ title: q.big ? typed : q.title || typed, area: q.area || "Home & help", owner: q.owner || "Both", due, recur:"" }))) goDay(due);
+  loadAll();
+});
+
 async function update(id, patch){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
-  Object.assign(t, patch); renderAll();
+  Object.assign(t, patch); if (S.cal && patch.due) goDay(patch.due); renderAll();
   await run(sb.from("tasks").update(patch).eq("id", id));
 }
 async function toggleDone(id, done){
@@ -372,6 +431,7 @@ $("add").addEventListener("submit", async e => {
   }
   const made = await run(sb.from("tasks").insert(row).select().single()); await loadAll();
   if (!made || !made.id) return;
+  if (S.cal) { if (made.due) { goDay(made.due); renderCal(); } else toast("Added with no date. It's in the List view."); return; }
   // On a phone the later lists are folded shut, so say where the new to-do went.
   const n = made.due ? days(made.due) : Infinity, fold = n <= 7 ? null : $(n <= 30 ? "f1" : "f2");
   if (fold && !fold.open) toast(`Added under ${n <= 30 ? "Next 30 days" : "Later or no date"}`, () => { fold.open = true; flash(taskEl(made.id)); }, "Show");
@@ -1885,6 +1945,9 @@ if (EVERYDAY) {
   for (const b of $("tabs").children) b.hidden = ["reno","kids"].includes(b.dataset.v);
   $("hseg").querySelector('[data-h="Work handoff"]').hidden = true;
   $("dl").placeholder = "e.g. Trip to see family";
+  $("calseg").hidden = false;
+  let on = ""; try { on = localStorage.getItem(CAL_KEY); } catch {}
+  if (on) showCal(true);
 }
 // Phones start with the later to-dos folded away; wide screens have room for all three columns.
 for (const id of ["f1","f2"]) $(id).open = matchMedia("(min-width:901px)").matches;

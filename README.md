@@ -70,6 +70,8 @@ Add their email to the `members` table in Supabase (Table Editor > members > Ins
 ## A copy for another household
 The `everyday` folder is the same app for a second household, such as relatives, at `https://YOUR-USERNAME.github.io/home-base/everyday/`. Its tabs are Today, Household, Health, Travel and Holidays, plus Contacts. It has a calmer sage green look, and its own database, so neither household can see the other's data in the app. Whoever owns the Supabase account can see what is stored in it. It gets every improvement made here, with nothing to copy across.
 
+**Calendar:** on Today, tap **Calendar** to see the month. It shows to-dos on their due dates, when repeating ones come round again, big dates, and holidays and birthdays. Tap a day to see or add to it. The Everyone / Shared / name filter works here too. Each phone remembers whether you left it on List or Calendar.
+
 **Health** has a line for each person's medicines and one for their allergies and conditions, plus the pharmacy, insurance and who to call in an emergency. To-dos, checklists and doctors are below.
 
 To set it up:

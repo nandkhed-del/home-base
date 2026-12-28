@@ -77,6 +77,25 @@ function readDate(text){
   }
   return null;
 }
+// The six (or fewer) weeks a month calendar shows, Sunday first, as dates.
+function monthDays(y, m){
+  const first = new Date(y, m, 1), last = new Date(y, m + 1, 0), n = first.getDay() + last.getDate();
+  return Array.from({ length: Math.ceil(n / 7) * 7 }, (_, i) => iso(new Date(y, m, 1 - first.getDay() + i)));
+}
+// Dates between two days when a repeating to-do comes round again, after the one it's due on now.
+function repeatsIn(t, from, to){
+  const months = { monthly:1, quarterly:3, semiannual:6, yearly:12 }[t.recur], step = { weekly:7, biweekly:14 }[t.recur], out = [];
+  if (!t.due || (!months && !step)) return out;
+  const b = parse(t.due), day = b.getDate();
+  for (let n = 1; n < 3000; n++) {
+    let d;
+    if (step) d = new Date(b.getFullYear(), b.getMonth(), day + step * n);
+    else { d = new Date(b.getFullYear(), b.getMonth() + months * n, 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    const s = iso(d); if (s > to) break;
+    if (s >= from) out.push(s);
+  }
+  return out;
+}
 const stem = w => w.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
 const SKIP = new Set(["date","day","the","of","to","is","now","move","chan","set","upda","push","our","my"]);
 // "close date Feb 5" or "move closing to Feb 5" changes a big date whose name has every word you typed.
@@ -112,6 +131,6 @@ function addressLines(a){
   return m ? [m[1], m[2]] : s ? [s] : [];
 }
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS };
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);
