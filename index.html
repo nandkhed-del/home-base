@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 
@@ -264,6 +264,17 @@
         <div class="chips" id="gfgrp"></div>
         <div id="gflist"></div>
       </div>
+      <section id="gfaddr">
+        <h2>Friends and family addresses <small id="adn"></small></h2>
+        <div id="adl"></div>
+        <details id="adnew" class="card"><summary>+ Add an address</summary>
+          <form id="adf">
+            <input id="adname" placeholder="Name, e.g. The Lee family" aria-label="Name" autocomplete="off" required>
+            <textarea id="adtext" rows="3" placeholder="Street&#10;City, State Zip" aria-label="Address" autocomplete="off"></textarea>
+            <button>Add address</button>
+          </form>
+        </details>
+      </section>
       <p id="gfsetup" class="empty" hidden>Holidays needs a one-time setup in Supabase before it can save anything. Run the Holidays part of schema.sql in the SQL Editor, then reopen the app.</p>
     </div>
   </main>
@@ -288,9 +299,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=21"></script>
-<script src="supabase.js?v=21"></script>
-<script src="quick.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<script src="config.js?v=22"></script>
+<script src="supabase.js?v=22"></script>
+<script src="quick.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

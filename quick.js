@@ -98,6 +98,14 @@ function quick(text, dates, who){
   return out;
 }
 
-const api = { pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick };
+// An address as it goes on an envelope: "12 Elm St, Apt 3, Springfield, IL 62701" becomes the street and then the city line.
+// Anything that doesn't end in a state and zip is left on one line.
+function addressLines(a){
+  const s = String(a || "").split(/\s*\n\s*/).map(x => x.trim().replace(/,$/, "")).filter(Boolean).join(", ");
+  const m = /^(.+?),\s*([^,]+,?\s+[A-Z]{2}\.?,?\s+\d{5}(?:-\d{4})?)$/i.exec(s);
+  return m ? [m[1], m[2]] : s ? [s] : [];
+}
+
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);
