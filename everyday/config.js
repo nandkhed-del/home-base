@@ -1,7 +1,7 @@
 // A second household's copy of the app, with its own private database.
-// Paste its two values from Supabase: Project Settings > API. The anon key is meant to be public.
+// These two values come from Supabase: Project Settings > API Keys. The publishable key is meant to be public.
 window.HOME_CONFIG = {
   layout: "everyday",
-  url: "https://YOUR-PROJECT.supabase.co",
-  anonKey: "YOUR-ANON-KEY"
+  url: "https://vkrewxjlyulxuyvnqlum.supabase.co",
+  anonKey: "sb_publishable_z5OzNPM53nCfD4mNIlaH6Q_WcsJKtlE"
 };
