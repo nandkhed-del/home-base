@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home base questions</title>
+<!-- A stand-alone form, filled in by one person at a time. Answers stay in their browser until they send them, through the
+     phone's own share menu. Nothing is saved to the database. The answers are worded for whoever is setting the app up. -->
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#141a17);--ink:light-dark(#26362f,#e8ede8);--mut:light-dark(#53635b,#a9b7af);--line:light-dark(#d3dbcf,#36443d);--band:light-dark(#c5d8cb,#2a3f35);--bandink:light-dark(#22352c,#dcebe1);--acc:light-dark(#a34a39,#e39a86);--card:light-dark(#f1f4ee,#1c2420);--paper:light-dark(#fff,#111613)}
+*,*::before{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;min-height:100%;height:auto}
+button,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}h1:focus{outline:0}
+header{background:var(--band);color:var(--bandink);padding:18px max(16px,calc(50vw - 460px)) 22px}
+.top{display:flex;justify-content:space-between;gap:12px;font-size:16px;font-weight:600}
+.bar{height:8px;border-radius:8px;background:light-dark(#ffffff90,#00000050);margin:10px 0 18px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bandink);border-radius:8px;transition:width .2s}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.1;margin:0;font-weight:800;text-wrap:balance}
+header p{margin:8px 0 0;max-width:62ch}
+main{flex:1;width:100%;max-width:952px;margin:0 auto;padding:18px 16px 28px}
+h2{font-size:22px;margin:26px 0 8px}
+.two{display:grid;gap:12px}
+.opt{display:flex;flex-direction:column;gap:10px;text-align:start;background:var(--card);border:3px solid var(--line);border-radius:20px;padding:14px 16px 16px}
+.opt b{font-size:21px;line-height:1.2;display:flex;gap:10px;align-items:center}
+.opt b::before{content:"";flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--mut)}
+.opt[aria-pressed=true]{border-color:var(--ink);background:var(--band);color:var(--bandink)}
+.opt[aria-pressed=true] b::before{border:8px solid var(--bandink)}
+.opt>span:last-child{font-size:16px}
+.pv{background:var(--paper);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:15px;display:grid;gap:5px;align-content:center}
+.pv>span{display:flex;gap:9px;align-items:center}.pv u{flex:none;width:16px;height:16px;border:2px solid var(--mut);border-radius:4px}
+.pv u.on{background:var(--mut)}.pv strong{font-size:15px}.pv.big>span{font-size:23px;font-weight:600}.pv.small{gap:2px}.pv.small>span{font-size:13px}
+.pv>.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}
+.cal i{font-style:normal;background:var(--card);border-radius:6px;padding:3px 0}.cal i.h{background:var(--band);color:var(--bandink);font-weight:800}
+@media(min-width:620px){.two{grid-template-columns:1fr 1fr}.pv{min-height:128px}}
+.more{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{min-height:46px;border:2px solid var(--line);border-radius:99px;background:transparent;padding:0 16px;font-size:16px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+label{display:block;font-weight:600;font-size:16px}
+textarea,input{font:inherit;color:inherit;display:block;width:100%;margin-top:6px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--paper);font-weight:400;font-size:17px;resize:vertical}
+.probs{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+.prob{min-height:58px;display:flex;gap:12px;align-items:center;text-align:start;border:2px solid var(--line);border-radius:16px;background:var(--card);padding:8px 14px;line-height:1.25}
+.prob i{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--mut);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:16px}
+.prob[aria-pressed=true]{background:var(--band);color:var(--bandink);border-color:var(--ink);font-weight:600}.prob[aria-pressed=true] i{background:var(--bandink);color:var(--band);border-color:var(--bandink)}
+footer{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(16px,calc(50vw - 460px)) calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px}
+.go,.sec{min-height:54px;border-radius:14px;font-weight:700;padding:0 22px;border:2px solid var(--ink)}
+.go{background:var(--ink);color:var(--bg);flex:1}.sec{background:transparent}
+.res{list-style:none;margin:12px 0 0;padding:0}.res li{border-top:1px solid var(--line)}
+.res button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:11px 0}.res button:focus-visible{outline:3px solid var(--acc)}
+.res small{display:block;font-size:15px;color:var(--mut)}.res b{display:block}.res .no{color:var(--acc)}
+#st{min-height:1.5em;margin:8px 0;font-size:16px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div class="top"><span id="sec"></span><span id="n"></span></div><div class="bar"><i id="bar"></i></div><h1 id="h" tabindex="-1"></h1><p id="p"></p></header>
+<main id="m"></main>
+<footer><button class="sec" id="back">Back</button><button class="go" id="next">Next</button></footer>
+<script>{
+const PROBS=["Remembering doctor visits and tests","Keeping track of medicines and refills","Bills and renewals coming due","Repairs and upkeep around the house","Finding phone numbers and papers","Planning trips and packing","Birthdays, holidays and gifts","Knowing what the other person has already done","Too many paper notes and calendars","Shopping and errands"];
+// Preview lines: "[] " is an open to-do, "[x] " a done one, "# " a heading. "cal" draws a week.
+const Q=[
+{id:"name",s:"Hello",h:"Help shape your Home base",p:"These questions decide how the app will look and what it will do for you. It takes about 10 minutes. There are no wrong answers, and you can skip any you like.",t:"name",l:"Your name"},
+{id:"probs",s:"What's hard today",h:"What would you most like help with?",p:"Pick up to three, most important first.",t:"probs"},
+{id:"open",s:"What's hard today",h:"What slipped through, or almost did, in the last few months?",p:"A missed bill, a forgotten appointment, a paper nobody could find. A few words is plenty.",t:"open"},
+{id:"now",s:"What's hard today",h:"How do you keep track of things now, and what works well?",p:"Wall calendar, notebook, memory, asking each other. Anything that already works can stay as it is.",t:"open"},
+{id:"device",s:"Everyday use",h:"Where would you mostly use it?",a:["On my phone","Wherever I am, in my pocket",["# In the waiting room","Look up the medicine list","# At the store","[] Milk","[] Light bulbs"]],b:["On a computer or tablet","Sitting down, on a bigger screen",["# At the kitchen table","Go through the mail","Plan the month","Type longer notes"]]},
+{id:"when",s:"Everyday use",h:"When would you look at it?",a:["A quick look every day","Just what matters today",["# Monday","[] Take car in, 9:00","[] Call the pharmacy"]],b:["A sit-down once a week","Go over the week in one go",["# This week","[] Mon: take car in","[] Wed: eye doctor","[] Fri: pay water bill","[] Sun: call family"]]},
+{id:"view",s:"Everyday use",h:"What should you see first?",a:["A list","What to do, in order",["# This week","[] Call the dentist, Tue","[] Pay water bill, Fri","[] Renew library books, Sat"]],b:["A calendar","Which day things fall on","cal"]},
+{id:"whose",s:"Everyday use",h:"Whose to-dos should you see?",a:["Everything together","Both people's to-dos in one list",["[] Eye doctor (me)","[] Water bill (both)","[] Book flights (you)"]],b:["Mine first","My own and shared ones, with the rest a tap away",["# Mine","[] Eye doctor","# Shared","[] Water bill"]]},
+{id:"add",s:"Adding and reminding",h:"What's the easier way to add something?",a:["Type a few words","It works out the date",["“Call dentist Friday”","[] Call dentist, Fri"]],b:["Take a photo","Snap the letter or card and sort it later",["Photo: appointment card","Photo: water bill","Photo: school concert flyer"]]},
+{id:"email",s:"Adding and reminding",h:"Should it pick up appointments and bills from your email?",a:["Yes, add them for me","Less typing. It will miss some and add a few I don't need",["Email: “Your appointment is confirmed”","[] Appointment, Jan 12"]],b:["No, only what we add","More typing, but nothing appears that we didn't put there",["[] Appointment, Jan 12","Added by you"]]},
+{id:"nudge",s:"Adding and reminding",h:"When something is due, what would you like?",a:["Remind me","A message or alert, even if I haven't opened the app",["# Tomorrow","Eye doctor at 10:30"]],b:["I'll look myself","No extra messages. It's there when I open it",["[] Eye doctor, tomorrow 10:30","No alerts"]]},
+{id:"size",s:"How it looks",h:"Which is more comfortable to read?",a:["Bigger words","Less on the screen, more scrolling",["Call the dentist","Pay water bill"],"big"],b:["More on the screen","Smaller words, less scrolling",["[] Call the dentist, Tue","[] Pay water bill, Fri","[] Renew library books, Sat","[] Order filters, Sun","[] Book flights, Mon"],"small"]},
+{id:"start",s:"How it looks",h:"How would you like to begin?",a:["Start small","One or two sections now, add more later",["# Today","# Health"]],b:["Everything from the start","All the sections are there to explore",["# Today","# Household","# Health","# Travel","# Holidays"],"small"]},
+{id:"meds",s:"Health",h:"What would help most with medicines?",a:["A list to show the doctor","Names and doses, always up to date",["# Medicines","Medicine A, 1 in the morning","Medicine B, 1 at night"]],b:["A daily check-off","Tick each one so I know it's been taken",["# Today","[x] Morning","[] Night"]]},
+{id:"visits",s:"Health",h:"What should it keep for a doctor's visit?",a:["Just the date and place","So I get there on time",["Eye doctor","Tue Jan 12, 10:30"]],b:["Notes too","What to ask, and what the doctor said",["# Ask","Do I need new glasses?","# Doctor said","Come back in 6 months"]]},
+{id:"bills",s:"House and money",h:"Which bills belong in it?",a:["Only the easy-to-forget ones","Once or twice a year, or not on autopay",["[] Property tax, Apr","[] Car registration, Jun"]],b:["All of them","One place to see every bill",["[] Electric","[] Water","[] Phone","[] Credit card","[] Property tax"]]},
+{id:"papers",s:"House and money",h:"For important papers, what would help?",a:["A note of where it is","The paper stays put, and we both know where",["House insurance","Blue folder, hall closet"]],b:["A copy in the app","Open a photo or file from anywhere",["House insurance","Photo, 2 pages"]]},
+{id:"trips",s:"Travel and family",h:"What would help most with a trip?",a:["A packing list","The same one, ready to reuse every time",["[] Passports","[] Medicines","[] Chargers"]],b:["The whole plan","Flights, hotel and who to call, in one place",["Flight: Sat 9:15","Hotel: confirmation number","Pickup: phone number"]]},
+{id:"bdays",s:"Travel and family",h:"When should a birthday come up?",a:["A week or two before","Time to send a card or gift",["Birthday in 10 days","[] Buy a card"]],b:["On the day","A reminder to call",["Birthday today","[] Call"]]},
+{id:"help",s:"Travel and family",h:"How much should family help with it?",p:"Whoever set it up looks after the account behind it either way, so they could see what's stored there.",a:["Join in","They use it with us, adding and checking things",["[] Book flights (me)","[] Fix printer (family)"]],b:["Just the two of us","They help with setup, and when we ask",["[] Book flights (you)","[] Eye doctor (me)"]]},
+{id:"stop",s:"Last two",h:"What would make you stop using it?",p:"Too much typing, too many messages, hard to read, one more thing to check. It helps to be honest.",t:"open"},
+{id:"one",s:"Last two",h:"If it did just one thing really well, what should that be?",t:"open"}];
+const CANSHARE=!!navigator.share&&matchMedia("(pointer:coarse)").matches;
+const KEY="hb-questions-everyday",$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const fresh=()=>({i:0,pick:{},notes:{},probs:[]});let S=fresh(),sure=false;
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const pv=(x,c)=>x==="cal"?`<span class="pv"><span class="cal">${["S","M","T","W","T","F","S"].map(d=>`<span>${d}</span>`).join("")}${[...Array(14)].map((_,i)=>`<i${[5,9,12].includes(i+3)?' class="h"':""}>${i+3}</i>`).join("")}</span></span>`:`<span class="pv ${c||""}">${x.map(l=>l.startsWith("# ")?`<strong>${esc(l.slice(2))}</strong>`:l.startsWith("[x] ")?`<span><u class="on"></u>${esc(l.slice(4))}</span>`:l.startsWith("[] ")?`<span><u></u>${esc(l.slice(3))}</span>`:`<span>${esc(l)}</span>`).join("")}</span>`;
+const word=(q,v)=>v==="a"?q.a[0]:v==="b"?q.b[0]:v==="x"?"It depends":"";
+function said(q){
+  if(q.t==="probs")return S.probs.map((x,i)=>`${i+1}. ${PROBS[x]}`).join("; ");
+  if(q.t)return"";
+  return word(q,S.pick[q.id]);
+}
+const note=q=>(S.notes[q.id]||"").trim();
+function text(){return"Home base answers from "+(note(Q[0])||"(no name)")+"\n\n"+Q.slice(1).map(q=>{const a=said(q),n=note(q);return`${q.h}\n${q.t||a?"":`(choices: ${q.a[0]} / ${q.b[0]})\n`}> ${a||(n?"":"Skipped")}${a&&n?"\n> Note: ":""}${n}`}).join("\n\n")}
+function draw(focus){
+  const end=S.i>=Q.length,q=Q[S.i];
+  $("bar").style.width=S.i/Q.length*100+"%";$("back").hidden=S.i===0;$("next").textContent=end?(CANSHARE?"Send my answers":"Copy my answers"):S.i===Q.length-1?"See my answers":S.i?"Next":"Start";
+  $("sec").textContent=end?"Last step":q.s;$("n").textContent=end||!S.i?"":`${S.i} of ${Q.length-1}`;
+  $("h").textContent=end?"Send your answers":q.h;
+  const p=end?(CANSHARE?"Tap the button below and choose Messages or Mail, then the person who sent you this.":"Tap the button below, then paste into a text or email to the person who sent you this.")+" Tap any answer to change it.":q.p||"";$("p").textContent=p;$("p").hidden=!p;
+  if(end){
+    $("m").innerHTML=`<p id="st" role="status"></p><button class="chip" id="cp" ${CANSHARE?"":"hidden"}>Copy instead</button><textarea id="out" rows="8" readonly hidden aria-label="Answers to copy"></textarea><ul class="res">${Q.map((q,i)=>{const a=said(q),n=note(q);return`<li><button data-i="${i}"><small>${esc(q.l||q.h)}</small>${a?`<b>${esc(a)}</b>`:""}${n?`<span>${esc(n)}</span>`:""}${a||n?"":`<span class="no">Skipped</span>`}</button></li>`}).join("")}</ul><p><button class="chip" id="over">${sure?"Tap again to erase every answer":"Start over"}</button></p>`;
+  }else if(q.t==="name")$("m").innerHTML=`<label>Your first name<input id="note" autocomplete="given-name" maxlength="40" value="${esc(S.notes.name||"")}"></label><p>Your answers stay on this device until you send them at the end. If you stop partway, open the same link here to carry on.</p>`;
+  else if(q.t==="open")$("m").innerHTML=`<label>Your answer<textarea id="note" rows="7">${esc(S.notes[q.id]||"")}</textarea></label>`;
+  else if(q.t==="probs")$("m").innerHTML=`<div class="probs">${PROBS.map((x,i)=>{const k=S.probs.indexOf(i);return`<button class="prob" id="pr${i}" data-p="${i}" aria-pressed="${k>=0}"><i>${k>=0?k+1:""}</i>${esc(x)}</button>`}).join("")}</div><p id="st" role="status"></p><label>Something else?<textarea id="note" rows="2">${esc(S.notes[q.id]||"")}</textarea></label>`;
+  else{
+    const k=S.pick[q.id];
+    $("m").innerHTML=`<div class="two">${["a","b"].map(v=>`<button class="opt" id="o${v}" data-v="${v}" aria-pressed="${k===v}">${pv(q[v][2],q[v][3])}<b>${esc(q[v][0])}</b><span>${esc(q[v][1])}</span></button>`).join("")}</div>
+<div class="more"><button class="chip" id="ox" data-v="x" aria-pressed="${k==="x"}">It depends</button></div>
+<label>Anything to add?<textarea id="note" rows="2">${esc(S.notes[q.id]||"")}</textarea></label>`;
+  }
+  if(focus){scrollTo(0,0);$("h").focus({preventScroll:true})}
+}
+const go=i=>{S.i=Math.max(0,Math.min(Q.length,i));sure=false;keep();draw(true)};
+async function send(){
+  if(!CANSHARE)return copy();
+  try{await navigator.share({title:"Home base answers",text:text()});$("st").textContent="Thank you! If you sent it to them, you're all done."}
+  catch(e){if(e.name!=="AbortError")copy()}
+}
+async function copy(){
+  const t=text();
+  try{await navigator.clipboard.writeText(t);$("st").textContent="Copied. Now paste it into a text or email."}
+  catch{$("out").hidden=false;$("out").value=t;$("out").focus();$("out").select();$("st").textContent="Select all of this text and copy it."}
+  scrollTo(0,0);
+}
+$("next").onclick=()=>S.i>=Q.length?send():go(S.i+1);$("back").onclick=()=>go(S.i-1);
+$("m").addEventListener("input",e=>{if(e.target.id==="note"){S.notes[Q[S.i].id]=e.target.value;keep()}});
+$("m").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.i){go(Number(b.dataset.i));return}
+  if(b.id==="cp"){copy();return}
+  if(b.id==="over"){if(sure){S=fresh();go(0)}else{sure=true;b.textContent="Tap again to erase every answer"}return}
+  if(b.dataset.p){const p=Number(b.dataset.p),k=S.probs.indexOf(p);if(k>=0)S.probs.splice(k,1);else if(S.probs.length<3)S.probs.push(p);else{$("st").textContent="That's three. Tap one to take it off first.";return}}
+  else{const id=Q[S.i].id,v=b.dataset.v;S.pick[id]=S.pick[id]===v?"":v}
+  keep();draw();$(b.id)?.focus({preventScroll:true});
+});
+try{S={...fresh(),...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{}
+draw();
+}</script>
+</body>
+</html>

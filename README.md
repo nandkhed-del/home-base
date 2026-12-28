@@ -73,6 +73,8 @@ The `everyday` folder is the same app for a second household, such as relatives,
 
 **Setup questions:** the first time each person opens it, the app asks their name and health details. Whoever goes first is also asked about the pharmacy, insurance, doctors, bills and renewals, people who help at home, birthdays and upcoming trips. Only the name is required, answers save along the way, and **Finish later** picks up at the same place next time. **Setup questions** at the bottom of Today opens them again.
 
+**What would help most:** `everyday/questions.html` is a separate form of "this or that" questions about what the app should do for each person. Send them the link. They don't sign in, and their answers stay on their own phone until they tap **Send my answers** and choose who to text or email. Nothing goes into the database.
+
 **Health** has a line for each person's medicines and one for their allergies and conditions, plus the pharmacy, insurance and who to call in an emergency. To-dos, checklists and doctors are below.
 
 To set it up:
