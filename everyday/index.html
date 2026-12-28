@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Made from ../index.html by `npm run everyday`. Change that file, not this one. -->
+<base href="../">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Home base</title>
+<meta name="theme-color" content="#f4b43c">
+<link rel="manifest" href="everyday/manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Home base">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=23">
+</head>
+<body>
+
+<section id="login" hidden>
+  <div class="loginbox">
+    <h1>Home base</h1>
+    <button type="button" id="gsign" class="gbtn">Sign in with Google</button>
+    <p class="or">or get a sign-in email</p>
+    <form id="lf">
+      <input id="le" type="email" placeholder="you@email.com" autocomplete="email" required aria-label="Email">
+      <button>Email me a link</button>
+    </form>
+    <form id="cf" hidden>
+      <input id="lc" autocomplete="one-time-code" placeholder="Paste the Sign in link (or code)" aria-label="Code" required>
+      <button>Sign in</button>
+    </form>
+    <p id="lmsg" class="msg"></p>
+  </div>
+</section>
+
+<section id="app" hidden>
+  <header>
+    <div class="top"><h1 id="ttl">Home base</h1><div class="topb"><button type="button" id="sopen" class="ghost sbtn" aria-label="Search Home base" aria-haspopup="dialog">🔍<span class="sbt"> Search</span></button><button type="button" id="copen" class="ghost sbtn" aria-label="Contacts" aria-pressed="false">📞<span class="sbt"> Contacts</span></button></div></div>
+    <div class="dates" id="dates"></div>
+    <form id="df" hidden>
+      <input id="dl" placeholder="e.g. Move-in day" aria-label="Date name" required>
+      <input id="dd" type="date" aria-label="Date" required>
+      <button>Save</button>
+    </form>
+  </header>
+
+  <main>
+    <p id="status" class="msg"></p>
+
+    <div id="v-board" class="view">
+      <form id="add" class="addbar">
+        <input id="t" placeholder="Add a to-do or note" aria-label="New to-do or note" autocomplete="off">
+        <select id="a" aria-label="Area"></select>
+        <select id="o" aria-label="Who"></select>
+        <input id="d" type="date" aria-label="Due date">
+        <select id="r" aria-label="Repeats"></select>
+        <div class="addbtns">
+          <button type="button" id="aa" class="sec" aria-expanded="false" aria-controls="aap">📎 Attach</button>
+          <label class="file">📷<span class="w"> Photo</span><input id="tshot" type="file" accept="image/*"></label>
+          <button type="button" id="tnote" class="sec" aria-label="Note">📝<span class="w"> Note</span></button>
+          <button>Add</button>
+        </div>
+      </form>
+      <p id="qh" class="hint qh" aria-live="polite"></p>
+      <div id="aap" class="card attadd stage" hidden>
+        <input id="aau" type="url" inputmode="url" placeholder="Paste a link" aria-label="Link">
+        <input id="aan" placeholder="Name (optional)" aria-label="Link name">
+        <button type="button" id="aal" class="sec">Add link</button>
+        <label class="file">Attach file<input id="aaf" type="file" multiple></label>
+        <ul id="aas" class="atts"></ul>
+      </div>
+      <div class="chips" id="who"></div>
+      <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="toplan" class="tosort" hidden><span>🧳 <span id="tpn"></span></span><span aria-hidden="true">›</span></button>
+      <div class="cols">
+        <section><h2 class="hot">This week &amp; overdue <small id="n0"></small></h2><ul id="c0"></ul></section>
+        <details id="f1" class="fold"><summary>Next 30 days <small id="n1"></small></summary><ul id="c1"></ul></details>
+        <details id="f2" class="fold"><summary>Later or no date <small id="n2"></small></summary><ul id="c2"></ul></details>
+      </div>
+      <details><summary>Done (<span id="dn">0</span>)</summary><ul id="c3"></ul></details>
+      <section class="card more">
+        <div class="row"><button type="button" class="sec" id="bkp">Download a backup</button><button type="button" class="sec" id="out">Sign out</button></div>
+        <p class="hint" id="bkph"></p>
+        <p class="hint" id="whoami"></p>
+      </section>
+    </div>
+
+    <div id="v-inbox" class="view" hidden>
+      <div class="gfbar"><button type="button" class="sec" id="inback">‹ Today</button></div>
+      <p class="hint">Drop in a screenshot or paste a text. Turn it into a to-do when you have a minute.</p>
+      <form id="inf" class="card">
+        <textarea id="inb" rows="3" placeholder="Paste a message or jot a note" aria-label="Note"></textarea>
+        <div class="row">
+          <label class="file">Add screenshot<input id="inf-file" type="file" accept="image/*"></label>
+          <span id="fname" class="hint"></span>
+          <button>Save to sort later</button>
+        </div>
+      </form>
+      <ul id="inlist"></ul>
+    </div>
+
+    <div id="v-kids" class="view" hidden>
+      <div class="seg" id="kseg">
+        <button type="button" data-k="Eshaan" aria-pressed="false">Eshaan</button>
+        <button type="button" data-k="Baby" aria-pressed="true">Baby</button>
+      </div>
+      <p id="kdue" class="kdue" hidden></p>
+      <details id="kplan" class="fold kplan">
+        <summary>Delivery plan <small id="kplann"></small></summary>
+        <p class="hint">What each of you needs when it's time. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
+        <div id="kplanl"></div>
+      </details>
+      <section class="list">
+        <h2>To-dos <small id="ktn"></small></h2>
+        <form id="kadd" class="row kadd">
+          <input id="kt" autocomplete="off">
+          <button>Add</button>
+        </form>
+        <ul id="ktasks"></ul>
+        <p class="hint kboard">These show on Today too.</p>
+        <details id="kdone"><summary>Done (<span id="kdn">0</span>)</summary><ul id="kdonel"></ul></details>
+      </section>
+      <div id="klists"></div>
+      <form id="knl" class="row card">
+        <input id="knln" placeholder="New checklist name" aria-label="New checklist name">
+        <button>Start a checklist</button>
+      </form>
+      <section id="kpeople" class="list">
+        <h2 id="kpeopleh">Preschools and care</h2>
+        <div id="kpeoplel"></div>
+        <div class="row"><button type="button" class="sec" id="kpadd">+ Add a school or carer</button></div>
+      </section>
+    </div>
+
+    <div id="v-contacts" class="view" hidden>
+      <div class="bxtop">
+        <input id="ctq" type="search" placeholder="Find a person or company" aria-label="Search contacts" autocomplete="off">
+        <button type="button" id="ctadd">+ New contact</button>
+      </div>
+      <div class="chips ctchips" id="ctgrps"></div>
+      <div id="contacts"></div>
+    </div>
+
+    <div id="v-reno" class="view" hidden>
+      <div class="seg" id="rseg">
+        <button type="button" data-g="purchase" aria-pressed="true">Purchase</button>
+        <button type="button" data-g="moving" aria-pressed="false">Moving</button>
+        <button type="button" data-g="renovation" aria-pressed="false">Renovation</button>
+      </div>
+      <div class="subseg" id="rsub" hidden></div>
+      <div id="r-todo-purchase"></div>
+      <div id="r-todo-moving" hidden></div>
+      <div id="r-todo-renovation" hidden></div>
+      <div id="r-purchase" hidden>
+        <section class="card">
+          <article id="pnotes" class="doc"></article>
+          <div id="pform" hidden><textarea id="ptext" rows="14" aria-label="Purchase notes"></textarea>
+            <p class="hint">Start a line with "## " for a heading or "- " for a bullet.</p>
+            <div class="row"><button type="button" id="psave">Save notes</button><button type="button" class="sec" id="pcancel">Cancel</button></div></div>
+          <div class="row" id="prow"><button type="button" class="sec" id="pedit">Edit notes</button></div>
+        </section>
+        <h2>Documents</h2>
+        <p class="hint">Tap a document to open it in Google Drive.</p>
+        <div id="links"></div>
+        <form id="lkf" class="card lkf">
+          <input id="lkt" placeholder="Name, e.g. Inspection report" aria-label="Document name" required>
+          <input id="lku" type="url" placeholder="Drive link (https://…)" aria-label="Drive link" required>
+          <select id="lkg" aria-label="Section"></select>
+          <button>Add document</button>
+        </form>
+      </div>
+      <div id="r-bids" hidden>
+        <p class="hint">One card per contractor. Fill in their totals and answers as bids come in, and open Line items to log the inclusions checklist.</p>
+        <form id="bf" class="row card">
+          <input id="bc" placeholder="Contractor name" aria-label="Contractor name" required>
+          <input id="bk" placeholder="Contact (phone or email)" aria-label="Contact">
+          <button>Add contractor</button>
+        </form>
+        <div id="bids"></div>
+      </div>
+      <div id="r-compare" hidden>
+        <p class="hint">Bids side by side. The lowest total in each row is marked.</p>
+        <div class="scroll"><table id="cmp" class="cmp"></table></div>
+      </div>
+      <div id="r-package" hidden><article id="pkg" class="doc"></article></div>
+      <div id="r-buys" hidden>
+        <p class="hint">The fixtures, tile and appliances you're buying yourselves. Tap one to add its price, link and delivery date.</p>
+        <div class="gfsum" id="bysum"></div>
+        <form id="byadd" class="card byadd">
+          <input id="byi" placeholder="What are you buying? e.g. Kitchen faucet" aria-label="Item" autocomplete="off" required>
+          <select id="byg" aria-label="Type"></select>
+          <input id="byp" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Price each $" aria-label="Price each">
+          <button>Add</button>
+        </form>
+        <div class="chips ctchips" id="bystat"></div>
+        <div id="buys"></div>
+      </div>
+      <div id="r-boxes" hidden>
+        <div class="bxtop">
+          <input id="bxq" type="search" placeholder="What are you looking for?" aria-label="Search boxes" autocomplete="off">
+          <button type="button" id="bxadd">+ New box</button>
+        </div>
+        <div class="seg bxmode" id="bxmode"><button type="button" data-m="boxes" aria-pressed="true">By box</button><button type="button" data-m="items" aria-pressed="false">All items</button></div>
+        <div class="chips" id="bxrooms"></div>
+        <p id="bxsum" class="hint bxsum"></p>
+        <div id="bxjump"></div>
+        <div id="boxes" class="boxgrid"></div>
+        <details id="bxdone"><summary>Unpacked (<span id="bxdn">0</span>)</summary><div id="boxes2" class="boxgrid"></div></details>
+        <section class="card bxlab">
+          <h3>Print QR labels</h3>
+          <p class="hint">Print numbered labels ahead of time and stick one on each box. Scan a label with your phone camera to open that box here and fill in what's inside. Six labels to a page, sized for 4 × 3⅓ inch label sheets (Avery 5164 or 8164) or plain paper. Print at 100% (actual size).</p>
+          <div class="row">
+            <label>From box<input id="lbf" type="number" min="1" inputmode="numeric" value="1"></label>
+            <label>To box<input id="lbt" type="number" min="1" inputmode="numeric" value="6"></label>
+            <button type="button" id="lbgo">Print labels</button>
+          </div>
+        </section>
+      </div>
+      <div id="r-address" hidden>
+        <p class="hint">Everyone who needs the new address. Tick each one off once it's changed.</p>
+        <div id="addrlists"></div>
+      </div>
+      <p class="rname"><button type="button" class="sec" id="rname">Rename this tab</button></p>
+    </div>
+    <div id="v-house" class="view" hidden>
+      <div class="seg" id="hseg">
+        <button type="button" data-h="Home &amp; help" aria-pressed="true">Home</button>
+        <button type="button" data-h="Money &amp; admin" aria-pressed="false">Money</button>
+        <button type="button" data-h="Work handoff" aria-pressed="false">Work</button>
+      </div>
+      <div id="r-todo-home"></div>
+      <div id="r-todo-money" hidden></div>
+      <div id="r-todo-work" hidden></div>
+    </div>
+
+    <!-- Health and Travel show only in the everyday layout (see config.js). -->
+    <div id="v-health" class="view" hidden>
+      <details id="hlinfo" class="fold kplan" open>
+        <summary>Health details <small id="hlinfon"></small></summary>
+        <p class="hint">Tap a line to fill it in. Phone numbers you type become tap to call.</p>
+        <div id="hlinfol"></div>
+      </details>
+      <div id="r-todo-health"></div>
+    </div>
+    <div id="v-travel" class="view" hidden><div id="r-todo-travel"></div></div>
+
+    <div id="v-gifts" class="view" hidden>
+      <div id="gfhome">
+        <div id="gftiles" class="gftiles"></div>
+        <form id="ocf" class="card ocf" hidden>
+          <h3>New holiday or birthday</h3>
+          <div class="seg" id="ock"><button type="button" data-k="holiday" aria-pressed="true">🎁 Holiday</button><button type="button" data-k="birthday" aria-pressed="false">🎂 Birthday</button><button type="button" data-k="anniversary" aria-pressed="false">💍 Anniversary</button><button type="button" data-k="family" aria-pressed="false">🎉 Many dates</button></div>
+          <div class="g"><input id="ocn" placeholder="e.g. Diwali 2027" aria-label="Name" autocomplete="off" required>
+          <input id="ocd" type="date" aria-label="Date"></div>
+          <div id="ocsecret" class="gfsecret"></div>
+          <div class="row"><button>Add</button><button type="button" class="sec" id="occancel">Cancel</button></div>
+        </form>
+      </div>
+      <div id="gfmain" hidden>
+        <div class="gfbar"><button type="button" class="sec" id="gfback">‹ All holidays</button></div>
+        <h2 class="gftitle"><span id="gftitle"></span><small id="gfwhen"></small></h2>
+        <div id="gfdates" hidden></div>
+        <details id="gfset" class="card"><summary>Edit or hide this one</summary><div class="edit" id="gfsetb"></div></details>
+        <div class="chips gfyears" id="gfyears"></div>
+        <div class="gfsum" id="gfsum"></div>
+        <form id="gfadd" class="card gfadd">
+          <input id="gfp" placeholder="Who is it for?" aria-label="Who is it for" list="gfpeople" autocomplete="off" required>
+          <input id="gfg" placeholder="Gift idea" aria-label="Gift" autocomplete="off">
+          <select id="gfgr" aria-label="Group"></select>
+          <input id="gfe" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Est. $" aria-label="Estimated cost">
+          <button>Add gift</button>
+          <div id="gfsecret" class="gfsecret"></div>
+        </form>
+        <datalist id="gfpeople"></datalist>
+        <div class="chips" id="gfstat"></div>
+        <div class="chips" id="gfgrp"></div>
+        <div id="gflist"></div>
+      </div>
+      <section id="gfaddr">
+        <h2>Friends and family addresses <small id="adn"></small></h2>
+        <div id="adl"></div>
+        <details id="adnew" class="card"><summary>+ Add an address</summary>
+          <form id="adf">
+            <input id="adname" placeholder="Name, e.g. The Lee family" aria-label="Name" autocomplete="off" required>
+            <textarea id="adtext" rows="3" placeholder="Street&#10;City, State Zip" aria-label="Address" autocomplete="off"></textarea>
+            <button>Add address</button>
+          </form>
+        </details>
+      </section>
+      <p id="gfsetup" class="empty" hidden>Holidays needs a one-time setup in Supabase before it can save anything. Run the Holidays part of schema.sql in the SQL Editor, then reopen the app.</p>
+    </div>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-v="board" aria-pressed="true">Today</button>
+    <button data-v="reno" aria-pressed="false" id="renotab">New house</button>
+    <button data-v="kids" aria-pressed="false">Kids</button>
+    <button data-v="house" aria-pressed="false">Household</button>
+    <button data-v="health" aria-pressed="false" hidden>Health</button>
+    <button data-v="travel" aria-pressed="false" hidden>Travel</button>
+    <button data-v="gifts" aria-pressed="false">Holidays</button>
+  </nav>
+</section>
+
+<div id="srch" class="srch" role="dialog" aria-modal="true" aria-label="Search Home base" hidden>
+  <div class="sbar">
+    <input id="sq" type="search" placeholder="Search everything" aria-label="Search everything" autocomplete="off" enterkeyhint="search">
+    <button type="button" id="sclose" class="sec">Close</button>
+  </div>
+  <p id="sqsum" class="hint" aria-live="polite"></p>
+  <div id="sres"></div>
+</div>
+
+<div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
+
+<script src="everyday/config.js?v=23"></script>
+<script src="supabase.js?v=23"></script>
+<script src="quick.js?v=23"></script>
+<script src="app.js?v=23"></script>
+</body>
+</html>

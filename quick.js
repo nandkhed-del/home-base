@@ -44,6 +44,12 @@ const AREA_WORDS = [
   ["Money & admin", /\b(tax(es)?|bill|insurance|bank|renew\w*|invoice|irs|dmv|passport)\b/i],
   ["Work handoff", /\b(handoff|leave|ooo)\b/i]
 ];
+// Areas for the everyday layout (see config.js), which has Health and Travel instead of the house and kids tabs.
+const EVERYDAY_WORDS = [
+  ["Health", /\b(doctor|dr|dentist|dental|medicines?|medications?|prescriptions?|refills?|pharmacy|check-?up|physical|blood test|lab|x-?ray|mri|vaccines?|flu shot|eye exam|glasses|therapy|therapist|cardiolog\w*|dermatolog\w*|medicare)\b/i],
+  ["Travel", /\b(flights?|hotel|airport|trip|travel|passports?|visas?|luggage|suitcase|itinerary|cruise|rental car|boarding)\b/i],
+  ["Money & admin", /\b(tax(es)?|bills?|insurance|bank|renew\w*|invoice|irs|dmv|social security)\b/i]
+];
 function future(y, m, d, yearGiven){
   let dt = new Date(y, m, d);
   if (dt.getMonth() !== m) return null;
@@ -82,7 +88,7 @@ function matchBigDate(rest, dates){
   return hits.length === 1 ? hits[0] : null;
 }
 // Works out what pressing Add will do with the typed words.
-function quick(text, dates, who){
+function quick(text, dates, who, areas = AREA_WORDS){
   const out = { title: text.trim() };
   const d = readDate(out.title);
   if (d) {
@@ -92,7 +98,7 @@ function quick(text, dates, who){
   }
   const name = (who || []).find(n => new RegExp("^" + n + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + n + "\\b", "i").test(out.title));
   if (name) { out.owner = name; out.title = out.title.replace(new RegExp("^" + name + "\\b[:,]?\\s+|\\s+(?:for|by)\\s+" + name + "\\b", "i"), " ").trim(); }
-  const ar = AREA_WORDS.find(([, re]) => re.test(out.title));
+  const ar = areas.find(([, re]) => re.test(out.title));
   if (ar) out.area = ar[0];
   out.title = out.title.charAt(0).toUpperCase() + out.title.slice(1);
   return out;
@@ -106,6 +112,6 @@ function addressLines(a){
   return m ? [m[1], m[2]] : s ? [s] : [];
 }
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick };
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);

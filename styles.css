@@ -362,7 +362,7 @@ body.sopen{overflow:hidden}
 #status:empty,.qh:empty{display:none}
 .more{margin-top:28px}.more .row{margin-top:0}.more .hint{margin:10px 0 0}
 #toplan{margin-top:8px}
-.kplan{margin-bottom:22px}.kplan #kplanl{display:grid;gap:8px}
+.kplan{margin-bottom:22px}.kplan #kplanl,.kplan #hlinfol{display:grid;gap:8px}
 @media(max-width:820px){
   /* Until you start typing, the add box is one row: the box, then Photo and Note as small buttons. */
   #add:not(.on){grid-template-columns:minmax(0,1fr) auto}
