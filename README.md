@@ -76,12 +76,25 @@ The `everyday` folder is the same app for a second household, such as relatives,
 **Health** has a line for each person's medicines and one for their allergies and conditions, plus the pharmacy, insurance and who to call in an emergency. To-dos, checklists and doctors are below.
 
 To set it up:
-1. In Supabase, create a second project. In its **SQL Editor**, run `schema.sql`. Leave out the block that starts with `-- Helper access`, but include the last one, `-- Setup questions`.
+1. In Supabase, create a second project. In its **SQL Editor**, run `schema.sql`. Leave out the block that starts with `-- Helper access`, but include the next one, `-- Setup questions`. The last block, `-- Emails to to-dos`, is optional.
 2. In **Table Editor > members**, add each person's Google email in lower case. Leave `name` empty, because the app asks each of them.
 3. In **Authentication > Sign In / Providers**, turn on Google. You can use the same Google client as your own app once you add the new project's callback address to it.
 4. In **Authentication > URL Configuration**, set Site URL to the address above.
 5. Copy the new project's URL and anon key into `everyday/config.js`.
 6. Each person opens the address on their phone, signs in with Google and adds it to their home screen.
 
+### Emails to to-dos (optional)
+A small private script in each person's own Gmail can add to-dos to this copy. About once an hour it looks at new mail in the inbox and adds a to-do for appointments, bills, renewals and prescriptions. Starring any other email adds that one too. It follows simple rules, so it misses some and adds a few nobody needs. Delete those and they don't come back.
+
+It can only read mail, not change, send or delete it. Home base gets the sender, the subject, a date and a link that opens the email, and everyone in the household can see those to-dos. Emails that fail Google's check of who sent them are skipped unless you star them, and bills are added as "Check bill" with a reminder to make sure they're real.
+
+1. In Supabase, open **SQL Editor > New query**, paste the block of `schema.sql` that starts with `-- Emails to to-dos`, and click **Run**. Make a long random key for each person and store only its hash: `insert into mail.keys (key_hash, email) values (encode(sha256(convert_to('THEIR-KEY','UTF8')),'hex'), 'their-email');`.
+2. Signed in to that person's Google account on a computer, open script.google.com and click **New project**.
+3. Open **Project Settings** (the gear) and tick **Show "appsscript.json" manifest file in editor**. Back in the **Editor**, replace what's in `appsscript.json` with `everyday/gmail/appsscript.json`, and what's in `Code.gs` with `everyday/gmail/Code.js`.
+4. Fill in the three lines at the top of `Code.gs` and save.
+5. Choose **start** at the top and click **Run**. Google asks for permission and warns that the app isn't verified, because it's your own private script. Click **Advanced**, continue, and tick every box.
+
+To turn it off, run **stop** in the script, or run `delete from mail.keys;` in Supabase.
+
 ## Tests
-`npm test` checks the date reading and repeat logic in `quick.js` (Node 20 or newer, nothing to install). GitHub runs it on every pull request.
+`npm test` checks the date reading and repeat logic in `quick.js`, and the email rules in `everyday/gmail/Code.js` (Node 20 or newer, nothing to install). GitHub runs it on every pull request.
