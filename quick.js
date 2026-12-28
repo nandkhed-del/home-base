@@ -131,6 +131,60 @@ function addressLines(a){
   return m ? [m[1], m[2]] : s ? [s] : [];
 }
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn };
+// ---------- groceries ----------
+// The part of the shop an item is in, worked out from its name, so the list reads in the order you walk the aisles.
+const AISLES = ["Produce","Bakery","Dairy and eggs","Meat and fish","Frozen","Pantry","Drinks","Household","Baby","Other"];
+const AISLE_WORDS = [
+  ["Baby", /\b(diapers?|nappies|wipes|formula|pacifiers?|baby (food|cereal|wash|lotion|shampoo|oil|powder|snacks?))\b/i],
+  ["Household", /\b(paper towels?|toilet paper|tissues?|detergent|soap|shampoo|conditioner|toothpaste|toothbrush(es)?|floss|deodorant|sunscreen|lotion|razors?|trash bags?|bin bags?|foil|cling (wrap|film)|plastic wrap|parchment|sponges?|bleach|cleaner|batteries|light ?bulbs?|napkins|laundry|dishwasher (tablets?|pods?)|band-?aids?|vitamins?|candles?)\b/i],
+  ["Frozen", /\b(frozen|ice cream|popsicles?|ice)\b/i],
+  ["Drinks", /\b(juice|soda|seltzer|sparkling water|water|coffee|tea|chai|beer|wine|kombucha|lemonade)\b/i],
+  // Things made from fruit, vegetables, milk or meat that sit on a shelf.
+  ["Pantry", /\b(sauce|paste|chips|crisps|broth|stock|powder|flakes|canned|can of|tin of|dried|starch|soup|ketchup|salsa|jam|jelly|(peanut|almond|nut|cashew) butter|coconut milk)\b/i],
+  ["Dairy and eggs", /\b(milk|buttermilk|eggs?|butter|ghee|cheese|paneer|yogh?urt|curd|dahi|cream|half and half|creamer|tofu)\b/i],
+  ["Meat and fish", /\b(chicken|beef|pork|lamb|turkey|bacon|sausages?|ham|steak|mince|salmon|fish|shrimp|prawns?|tuna|cod|tilapia|hot dogs?|deli meat)\b/i],
+  ["Bakery", /\b(bread|bagels?|buns?|rolls?|tortillas?|naan|rotis?|chapati|pita|croissants?|muffins?|cake|baguette)\b/i],
+  ["Produce", /\b(apples?|bananas?|oranges?|lemons?|limes?|grapes?|berries|strawberries|blueberries|raspberries|mango(e?s)?|melons?|watermelon|pears?|peach(es)?|plums?|cherries|pineapple|kiwis?|avocados?|tomato(es)?|potato(es)?|onions?|garlic|ginger|carrots?|celery|cucumbers?|lettuce|spinach|kale|salad|broccoli|cauliflower|cabbage|peppers?|chill?i(es)?|jalape\w+|zucchini|squash|eggplant|okra|peas|green beans|corn|mushrooms?|cilantro|coriander|parsley|basil|mint|herbs|scallions?|leeks?|beets?|radish(es)?|sweet potato(es)?|fruit|vegetables?|veg)\b/i],
+  ["Pantry", /\b(rice|pasta|noodles|spaghetti|flour|atta|sugar|salt|pepper|oil|vinegar|spices?|masala|turmeric|cumin|dal|lentils?|beans|chickpeas|oats|oatmeal|cereal|granola|crackers|cookies|biscuits|chocolate|candy|snacks?|nuts|almonds|cashews|peanuts|raisins|honey|syrup|mayo(nnaise)?|mustard|soy|yeast|baking|quinoa|couscous|popcorn|pickles?|olives|bars?)\b/i]
+];
+function aisle(name){ const hit = AISLE_WORDS.find(([, re]) => re.test(String(name || ""))); return hit ? hit[0] : "Other"; }
+// "milk, eggs and bread" typed in one go: one item per comma or line, each named once.
+function groceryItems(text){
+  const seen = new Set(), out = [];
+  for (const x of String(text || "").split(/[,\n;]+/)) {
+    const n = x.replace(/\s+/g, " ").trim(), k = n.toLowerCase();
+    if (!n || seen.has(k)) continue; seen.add(k); out.push(n.charAt(0).toUpperCase() + n.slice(1));
+  }
+  return out;
+}
+
+// ---------- care sheet ----------
+// The filled-in lines as a plain message to text or email. Lines left empty are left out.
+function sheetText(title, lines, first){
+  const parts = [title]; if (first && first.trim()) parts.push(first.trim());
+  for (const [label, body] of lines) if (body && body.trim()) parts.push(label.toUpperCase() + "\n" + body.trim());
+  return parts.join("\n\n");
+}
+
+// ---------- house file ----------
+// An appliance is kept as plain "Label: value" lines, so it still reads sensibly anywhere else it's shown. Other lines are notes.
+const THING_KEYS = [["where","Where"],["model","Model"],["serial","Serial"],["installed","Installed"],["warranty","Warranty"],["link","Link"]];
+function thingParse(body){
+  const out = { where:"", model:"", serial:"", installed:"", warranty:"", link:"", notes:"" }, notes = [];
+  for (const l of String(body || "").split("\n")) {
+    const m = /^([A-Za-z]+):\s*(.*)$/.exec(l), k = m && THING_KEYS.find(([, label]) => label.toLowerCase() === m[1].toLowerCase());
+    if (k && !out[k[0]]) out[k[0]] = m[2].trim(); else notes.push(l);
+  }
+  out.notes = notes.join("\n").trim();
+  return out;
+}
+function thingBody(t){
+  const one = v => String(v || "").replace(/\s*\n\s*/g, " ").trim();
+  return [...THING_KEYS.filter(([k]) => one(t[k])).map(([k, label]) => label + ": " + one(t[k])), String(t.notes || "").trim()].filter(Boolean).join("\n");
+}
+const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);

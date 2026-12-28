@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -189,7 +189,7 @@ function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else renderKids(); renderContacts(); renderBuys(); renderTopics();
+  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else { renderKids(); renderCare(); } renderContacts(); renderBuys(); renderTopics(); renderGroceries(); renderFile();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -298,6 +298,7 @@ function calItems(from, to){
   const out = {}, add = (d, c, h) => { if (d && d >= from && d <= to) (out[d] = out[d] || []).push({ c, h }); };
   for (const d of S.dates) add(d.date, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.label)}</b><span>Big date</span></li>`);
   for (const o of S.occs) for (const [d, name] of occDates(o, from, to)) add(d, "var(--occ)", `<li class="cali" style="--c:var(--occ)"><button type="button" class="cal-oc" data-id="${esc(o.id)}">${esc(name)}</button><span>Holidays</span></li>`);
+  for (const d of things()) { const w = thingParse(d.body).warranty; if (isDay(w)) add(w, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.title)}: warranty ends</b><span>House file</span></li>`); }
   const mine = S.tasks.filter(t => S.who === "All" || t.owner === S.who || (S.who !== "Both" && t.owner === "Both"));
   for (const t of mine.sort((a, b) => a.done - b.done || a.title.localeCompare(b.title))) {
     add(t.due, t.done ? "var(--line)" : col(t.area), row(t));
@@ -643,6 +644,7 @@ document.addEventListener("submit", async e => {
 });
 // Starts an empty checklist in a section. Names are shared across the app, so each one can be used once.
 function startList(n, area, root){
+  if (ownPage(n)) { if (n === GROC) { showView("house"); showHousehold(GROC); } else { showView("reno"); showR("upkeep"); } return; }
   if (S.tasks.some(t => t.checklist === n)) { status(`There's already a checklist called ${n}.`); return; }
   status(""); newArea[n] = area; if (!S.newLists.includes(n)) S.newLists.push(n);
   S.openLists.add(n); renderLists(); renderTopics();
@@ -686,7 +688,7 @@ function areaTasks(area){
     mine.filter(t => t.done).sort((a, b) => String(b.done_at || "").localeCompare(String(a.done_at || "")))];
 }
 function renderTopics(){
-  const names = listNames().filter(n => !isAddr(n));
+  const names = listNames().filter(n => !isAddr(n) && !ownPage(n));
   for (const [id, area] of Object.entries(TOPICS)) {
     const [open, done] = areaTasks(area), lists = names.filter(n => listArea(n) === area);
     topicEl(id, "tp-n").textContent = open.length;
@@ -703,6 +705,7 @@ function showHousehold(area){
   S.hh = area;
   for (const x of $("hseg").children) x.setAttribute("aria-pressed", x.dataset.h === area);
   for (const [id, a] of Object.entries(TOPICS)) if (["Home & help","Money & admin","Work handoff"].includes(a)) $("r-" + id).hidden = a !== area;
+  $("r-groceries").hidden = area !== GROC;
 }
 $("hseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showHousehold(b.dataset.h); });
 // Opens the page an area lives on.
@@ -732,7 +735,8 @@ const line = (bid, item) => S.lines.find(l => l.bid_id === bid && l.item === ite
 const RGROUPS = {
   purchase: [["todo-purchase","To-dos"],["purchase","Notes and documents"]],
   moving: [["todo-moving","To-dos"],["boxes","Boxes"],["address","Address updates"]],
-  renovation: [["todo-renovation","To-dos"],["bids","Bids"],["compare","Compare"],["package","Package"],["buys","Purchases"]]
+  renovation: [["todo-renovation","To-dos"],["bids","Bids"],["compare","Compare"],["package","Package"],["buys","Purchases"]],
+  file: [["facts","Key facts"],["things","Appliances"],["upkeep","Upkeep"]]
 };
 const RVIEWS = Object.values(RGROUPS).flat().map(([v]) => v);
 const rlast = {};
@@ -1927,6 +1931,252 @@ $("buys").addEventListener("change", async e => {
   await run(sb.from("purchases").update({ [k]: v }).eq("id", b.id));
 });
 
+// ---------- fill-in lines ----------
+// A block of labelled lines, each one docs row ("<prefix><key>"), so two phones can fill in different lines at once.
+// Used for the care sheet and the house file's key facts.
+function lineBlock(box, prefix, lines){
+  const B = { edit:null };
+  B.val = k => S.docs.find(d => d.id === prefix + k)?.body.trim() || "";
+  B.filled = () => lines.filter(([k]) => B.val(k)).length;
+  B.render = () => { $(box).innerHTML = lines.map(([k, label, hint]) => {
+    const v = B.val(k);
+    if (B.edit === k) return `<form class="pl edit" data-k="${esc(k)}"><label>${esc(label)}<textarea rows="4" placeholder="${esc(hint)}">${esc(v)}</textarea></label><div class="acts"><button type="button" class="pl-x">Cancel</button><button class="pl-s">Save</button></div></form>`;
+    return `<div class="pl" data-k="${esc(k)}"><button type="button" class="pl-go" aria-label="Edit: ${esc(label)}"><b>${esc(label)}</b><span class="pl-e">${v ? "Edit" : "Add"}</span></button><p class="${v ? "" : "mut"}">${v ? telText(v) : esc(hint)}</p></div>`;
+  }).join(""); };
+  $(box).addEventListener("click", e => {
+    if (e.target.closest(".pl-x")) { B.edit = null; document.activeElement?.blur(); renderAll(); }
+    else if (e.target.closest(".pl-go")) { B.edit = e.target.closest(".pl").dataset.k; document.activeElement?.blur(); B.render(); $(box).querySelector("textarea")?.focus(); }
+  });
+  $(box).addEventListener("submit", async e => {
+    e.preventDefault();
+    const k = e.target.dataset.k, rec = { id: prefix + k, title: lines.find(x => x[0] === k)[1], body: e.target.querySelector("textarea").value.trim() };
+    const i = S.docs.findIndex(d => d.id === rec.id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+    B.edit = null; document.activeElement?.blur(); renderAll();
+    await run(sb.from("docs").upsert(rec));
+  });
+  return B;
+}
+
+// ---------- groceries ----------
+// The grocery list is a checklist like any other, so it needs no setup. Ticking an item off keeps it as a usual item,
+// one tap from going back on the list.
+const GROC = "Groceries", UPKEEP = "Home upkeep";
+// Checklists with a page of their own, which stay out of the sections' lists.
+const ownPage = n => n === GROC || (!EVERYDAY && n === UPKEEP);
+const groc = () => S.tasks.filter(t => t.checklist === GROC);
+const gkey = t => t.title.trim().toLowerCase();
+function renderGroceries(){
+  const all = groc(), buy = all.filter(t => !t.done).sort((a, b) => a.title.localeCompare(b.title)), on = new Set(buy.map(gkey)), seen = new Set();
+  // One chip per name, newest first, leaving out anything already on the list.
+  const had = all.filter(t => t.done).sort((a, b) => String(b.done_at || "").localeCompare(String(a.done_at || ""))).filter(t => !on.has(gkey(t)) && !seen.has(gkey(t)) && seen.add(gkey(t)));
+  $("togro").hidden = !buy.length; $("gron").textContent = `Groceries · ${buy.length} to buy`;
+  $("grlist").innerHTML = buy.length ? AISLES.map(a => [a, buy.filter(t => aisle(t.title) === a)]).filter(([, l]) => l.length).map(([a, l]) =>
+    `<section class="grsec"><h3>${esc(a)}</h3><ul>${l.map(t => `<li class="gr" data-id="${esc(t.id)}"><label><input type="checkbox" class="grck"><span>${esc(t.title)}</span></label><button type="button" class="grx" aria-label="Remove ${esc(t.title)}">×</button></li>`).join("")}</ul></section>`).join("")
+    : `<p class="empty">Nothing to buy. Type what you need above${had.length ? ", or tap a usual item below" : ". Commas add several at once"}.</p>`;
+  if (!had.length) S.grEdit = false;
+  $("grusual").hidden = !had.length; $("gredit").setAttribute("aria-pressed", !!S.grEdit); $("gredit").textContent = S.grEdit ? "Done" : "Edit";
+  $("grusualh").textContent = S.grEdit ? "Tap one to take it off this list for good." : "Things you've bought before. Tap one to put it back on the list.";
+  $("grchips").innerHTML = had.slice(0, 60).map(t => `<button type="button" data-id="${esc(t.id)}"${S.grEdit ? ` class="out" aria-label="Remove ${esc(t.title)} from usual items"` : ""}>${S.grEdit ? "×" : "+"} ${esc(t.title)}</button>`).join("");
+}
+async function setBought(ids, done){
+  const patch = { done, done_at: done ? new Date().toISOString() : null };
+  for (const t of S.tasks) if (ids.includes(t.id)) Object.assign(t, patch);
+  renderGroceries();
+  await run(sb.from("tasks").update(patch).in("id", ids));
+}
+async function addGroceries(names){
+  const back = [], rows = [];
+  for (const n of names) {
+    const same = groc().filter(t => gkey(t) === n.toLowerCase());
+    if (same.some(t => !t.done)) continue;
+    if (same.length) back.push(same[0].id); else rows.push({ title:n, checklist:GROC, area:"Home & help", owner:"Both" });
+  }
+  if (back.length) await setBought(back, false);
+  if (!rows.length) return;
+  const made = await run(sb.from("tasks").insert(rows).select());
+  if (Array.isArray(made)) { for (const r of made) if (!S.tasks.some(t => t.id === r.id)) S.tasks.push(r); renderAll(); }
+}
+$("grf").addEventListener("submit", e => { e.preventDefault(); const names = groceryItems($("gri").value); $("gri").value = ""; if (names.length) addGroceries(names); });
+$("grlist").addEventListener("change", e => {
+  const li = e.target.classList.contains("grck") && e.target.closest(".gr"); if (!li) return;
+  const t = S.tasks.find(x => x.id === li.dataset.id); if (!t) return;
+  setBought([t.id], true); toast("Got " + t.title, () => setBought([t.id], false));
+});
+$("grlist").addEventListener("click", e => { const x = e.target.closest(".grx"); if (x) removeTask(x.closest(".gr").dataset.id); });
+$("gredit").addEventListener("click", () => { S.grEdit = !S.grEdit; renderGroceries(); });
+$("grchips").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const t = S.tasks.find(x => x.id === b.dataset.id); if (!t) return;
+  if (!S.grEdit) { setBought([t.id], false); return; }
+  // Every copy of the name goes, or an older one would take its place.
+  const gone = groc().filter(x => x.done && gkey(x) === gkey(t)), ids = gone.map(x => x.id);
+  S.tasks = S.tasks.filter(x => !ids.includes(x.id)); renderAll();
+  run(sb.from("tasks").delete().in("id", ids));
+  toast("Removed " + t.title, () => run(sb.from("tasks").insert(gone)).then(loadAll));
+});
+$("togro").addEventListener("click", () => { showView("house"); showHousehold("Groceries"); });
+
+// ---------- care sheet ----------
+// What someone looking after the older child needs, kept as docs rows ("care:<key>") and sent as a plain message.
+const CARE = [
+  ["day","A normal day","Wake-up, meals, nap and bedtime, and how each one goes"],
+  ["food","Food and allergies","What's fine to eat, what isn't, and snacks"],
+  ["health","Medicines and health","What, how much and when, and where it's kept"],
+  ["comfort","What helps when upset","Favorite toy, songs, what calms things down"],
+  ["rules","House rules","Screens, sweets, and what's off limits"],
+  ["school","School or daycare","Drop-off and pick-up times, and who is allowed to pick up"],
+  ["doctor","Doctor","Name and phone, and the nearest urgent care"],
+  ["call","Who to call","Both of you first, then someone nearby"],
+  ["house","Around the house","Wi-Fi, spare key, first aid kit, car seat"]
+];
+const care = lineBlock("kcarel", "care:", CARE);
+function renderCare(){
+  $("kcare").hidden = S.kid !== KIDS[0];
+  $("kcaren").textContent = `${care.filled()} of ${CARE.length} filled in`;
+  care.render();
+}
+$("kcarego").addEventListener("click", async () => {
+  if (!care.filled()) { failAt = 0; toast("Fill in at least one line first."); return; }
+  const text = sheetText("Care sheet for " + KIDS[0], CARE.map(([k, label]) => [label, care.val(k)]), $("kcarex").value);
+  const copy = async () => { await navigator.clipboard.writeText(text); toast("Copied. Paste it into a message or an email."); };
+  try { if (navigator.share) await navigator.share({ text }); else await copy(); }
+  catch (e) {
+    if (e && e.name === "AbortError") return;
+    try { await copy(); } catch { failAt = 0; toast("Couldn't open the share menu or copy it. Try again."); }
+  }
+});
+
+// ---------- house file ----------
+// Key facts are docs rows ("home:<key>"). Each appliance is a docs row too ("thing:<id>"): its name is the title and
+// the rest is plain "Label: value" lines (see thingParse). Upkeep is the "Home upkeep" checklist. None of it needs setup.
+const FACTS = [
+  ["water","Main water shutoff","Where it is and which way to turn it"],
+  ["gas","Gas shutoff","Where the meter is and where the wrench is kept"],
+  ["power","Electrical panel","Where it is, the main breaker, and what each breaker runs"],
+  ["heat","Heating and hot water","Where the units are, the filter size, and how to reset them"],
+  ["drain","Drains and sewer","Where the cleanout is, and any sump pump or yard drains"],
+  ["alarms","Smoke and CO alarms","Where each one is and which batteries they take"],
+  ["safety","Emergency supplies","Fire extinguishers, first aid kit, earthquake kit, flashlights"],
+  ["trash","Trash and recycling","Pick-up day and where the bins go"],
+  ["utilities","Utilities","Power, water, internet and trash: the company and its phone number"],
+  ["insurance","Home insurance","Company, agent's phone, and how to start a claim"],
+  ["keys","Keys and openers","Who has a key, and where the spares and remotes are"],
+  ["paint","Paint and finishes","Room, brand, color name and number, and sheen"],
+  ["sizes","Sizes worth knowing","Filters, light bulbs, and window and door measurements"]
+];
+const facts = lineBlock("hfl", "home:", FACTS);
+const THINGS = ["Water heater","Furnace or heat pump","Refrigerator","Range or cooktop","Oven","Dishwasher","Washer","Dryer","Range hood","Garage door opener","Sump pump","Electrical panel","Roof"];
+const things = () => S.docs.filter(d => d.id.startsWith("thing:")).sort((a, b) => a.title.localeCompare(b.title));
+const safeLink = u => /^https:\/\/\S+$/i.test(String(u || "").trim()) ? String(u).trim() : "";
+function warrantyText(w){ return !w ? "" : !isDay(w) ? "Warranty: " + w : days(w) < 0 ? "Warranty ended " + fmt(w) : "Warranty until " + fmt(w); }
+function thingCard(d){
+  const t = thingParse(d.body), open = S.openThing === d.id, link = safeLink(t.link);
+  const f = (k, label, type = "text", ph = "") => `<label>${label}<input data-th="${k}" type="${type}" value="${esc(type === "date" && !isDay(t[k]) ? "" : t[k])}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
+  const sub = [t.where, t.model].filter(Boolean).join(" · "), bits = [warrantyText(t.warranty) && esc(warrantyText(t.warranty)), t.serial && "Serial " + esc(t.serial), isDay(t.installed) && "Installed " + esc(fmt(t.installed)), link && `<a href="${esc(link)}" target="_blank" rel="noopener">Manual or receipt</a>`].filter(Boolean);
+  return `<article class="ct th" data-id="${esc(d.id)}">
+<div class="cth"><button type="button" class="ctn th-go" aria-expanded="${open}"><b>${esc(d.title || "New appliance")}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</button></div>
+${!open ? `${bits.length ? `<p class="ctd">${bits.join(" · ")}</p>` : `<p class="ctd">Tap to add the model, serial number and warranty.</p>`}${t.notes ? `<p class="nt">${telText(t.notes)}</p>` : ""}`
+: `<form class="edit th-f"><div class="g"><label>Name<input data-th="name" value="${esc(d.title)}" autocomplete="off" required></label>${f("where", "Where it is", "text", "e.g. Garage")}</div>
+<div class="g">${f("model", "Brand and model")}${f("serial", "Serial number")}</div>
+<div class="g">${f("installed", "Bought or installed", "date")}${f("warranty", "Warranty ends", "date")}</div>
+${f("link", "Link to the manual or receipt", "url", "https://…")}
+<label>Notes<textarea data-th="notes" rows="3" placeholder="Filter size, who services it, anything to remember">${esc(t.notes)}</textarea></label>
+<div class="acts"><button type="button" class="del th-del">Delete</button><span class="row"><button type="button" class="th-x">Cancel</button><button class="th-s">Save</button></span></div></form>`}
+</article>`;
+}
+function renderThings(){
+  const l = things(), have = new Set(l.map(d => d.title.trim().toLowerCase())), sug = THINGS.filter(n => !have.has(n.toLowerCase()));
+  $("thsug").innerHTML = sug.map(n => `<button type="button" data-n="${esc(n)}">+ ${esc(n)}</button>`).join("");
+  $("things").innerHTML = l.length ? l.map(thingCard).join("") : `<p class="empty">Nothing here yet. Tap one above to start its card, then add the model and serial number from its label.</p>`;
+}
+async function addThing(name){
+  const rec = { id:"thing:" + crypto.randomUUID(), title: name.slice(0, 80), body:"" };
+  S.docs.push(rec); S.openThing = rec.id; document.activeElement?.blur(); renderAll();
+  const el = q1(`.th[data-id="${CSS.escape(rec.id)}"]`); el?.scrollIntoView({ block:"center" }); el?.querySelector("[data-th=where]")?.focus();
+  await run(sb.from("docs").upsert(rec));
+}
+$("thf").addEventListener("submit", e => { e.preventDefault(); const n = $("thn").value.trim(); $("thn").value = ""; if (n) addThing(n); });
+$("thsug").addEventListener("click", e => { const b = e.target.closest("button"); if (b) addThing(b.dataset.n); });
+$("things").addEventListener("click", async e => {
+  const card = e.target.closest(".th"); if (!card) return; const id = card.dataset.id;
+  if (e.target.closest(".th-go")) { S.openThing = S.openThing === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".th-x")) { S.openThing = null; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".th-del")) {
+    const d = S.docs.find(x => x.id === id); if (!d) return;
+    S.openThing = null; document.activeElement?.blur(); S.docs = S.docs.filter(x => x.id !== id); renderAll();
+    await run(sb.from("docs").delete().eq("id", id));
+    toast("Deleted " + d.title, () => run(sb.from("docs").upsert({ id:d.id, title:d.title, body:d.body })).then(loadAll));
+  }
+});
+$("things").addEventListener("submit", async e => {
+  e.preventDefault();
+  const card = e.target.closest(".th"), v = {}; for (const i of e.target.querySelectorAll("[data-th]")) v[i.dataset.th] = i.value.trim();
+  if (!v.name) return;
+  if (v.link && !safeLink(v.link)) { status("Links need to start with https://", true); e.target.querySelector("[data-th=link]").focus(); return; }
+  status("");
+  const rec = { id: card.dataset.id, title: v.name.slice(0, 80), body: thingBody(v) };
+  const i = S.docs.findIndex(d => d.id === rec.id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+  S.openThing = null; document.activeElement?.blur(); renderAll();
+  await run(sb.from("docs").upsert(rec));
+});
+
+// Suggested jobs: [title, repeats, days after you get the keys]. The first week ones happen once.
+const FIRSTWEEK = [
+  ["Photograph every room and the meter readings","",0],["Rekey or change the locks","",1],["Find and tag the water, gas and power shutoffs","",1],
+  ["Change the garage and gate codes","",2],["Test every smoke and CO alarm","",2],["Set the water heater to 120°F","",3],
+  ["Check for leaks under every sink","",3],["Label the breakers in the electrical panel","",7]
+];
+const YEARLY = [
+  ["Test smoke and CO alarms","semiannual",30],["Change the furnace or heat pump filter","quarterly",45],["Clean the range hood filter","quarterly",60],
+  ["Check fire extinguishers","yearly",75],["Clean the dryer vent and duct","yearly",90],["Test the sump pump","semiannual",105],
+  ["Clean gutters and downspouts","semiannual",120],["Flush the water heater","yearly",150],["Service the heating and cooling","yearly",180],
+  ["Check caulk and grout in the kitchen and baths","yearly",210],["Look over the roof and flashing","yearly",240],["Clean the refrigerator coils","yearly",270],
+  ["Refresh the emergency kit and stored water","yearly",300],["Book a termite and pest check","yearly",330]
+];
+// Dates count from the day you get the keys: a big date with "closing" or "move" in its name that is still to come, or today.
+function keysDay(){
+  const d = [/clos/i, /mov/i].map(re => S.dates.find(x => re.test(x.label) && days(x.date) > 0)).find(Boolean);
+  return d ? [d.date, `${d.label} (${fmt(d.date)})`] : [today(), "today"];
+}
+const upkeep = () => S.tasks.filter(t => t.checklist === UPKEEP);
+const upMissing = list => { const have = new Set(upkeep().map(t => t.title.trim().toLowerCase())); return list.filter(([n]) => !have.has(n.toLowerCase())); };
+function renderUpkeep(){
+  const by = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
+  const open = upkeep().filter(t => !t.done).sort(by), done = upkeep().filter(t => t.done).sort((a, b) => String(b.done_at || "").localeCompare(String(a.done_at || "")));
+  $("upl").innerHTML = open.length ? open.map(row).join("") : `<li class="empty">No jobs yet. Add your own above, or pick from the lists below.</li>`;
+  $("updl").innerHTML = done.slice(0, 50).map(row).join(""); $("updn").textContent = done.length; $("updone").hidden = !done.length;
+  const [, from] = keysDay();
+  $("upsug").innerHTML = [["first", "First week in the house", "Things to do once, as soon as you have the keys.", FIRSTWEEK], ["year", "Through the year", "Regular jobs, spread out so they don't all land at once.", YEARLY]].map(([id, h, p, list]) => {
+    const l = upMissing(list); if (!l.length) return "";
+    return `<section class="card upsug" data-s="${id}"><h3>${h}</h3><p class="hint">${p} Tap one to add it, or add them all. Dates count from ${esc(from)}, and you can change any of them.</p>
+<div class="pick">${l.map(([n, r]) => `<button type="button" data-n="${esc(n)}">+ ${esc(n)}${r ? ` <small>${esc(RECUR[r].toLowerCase())}</small>` : ""}</button>`).join("")}</div>
+<div class="row"><button type="button" class="up-all">Add all ${l.length}</button></div></section>`;
+  }).join("");
+  fillFiles($("r-upkeep"));
+}
+async function addUpkeep(list){
+  const [base] = keysDay(), rows = upMissing(list).map(([title, recur, n]) => ({ title, checklist:UPKEEP, area:"Home & help", owner:"Both", due:addDays(base, n), recur }));
+  if (!rows.length) return;
+  const made = await run(sb.from("tasks").insert(rows).select());
+  if (Array.isArray(made)) { for (const r of made) if (!S.tasks.some(t => t.id === r.id)) S.tasks.push(r); renderAll(); toast(rows.length === 1 ? `Added for ${fmt(rows[0].due)}` : `Added ${rows.length} jobs`); }
+}
+$("upsug").addEventListener("click", e => {
+  const sec = e.target.closest(".upsug"); if (!sec) return; const list = sec.dataset.s === "first" ? FIRSTWEEK : YEARLY;
+  if (e.target.closest(".up-all")) addUpkeep(list);
+  else { const b = e.target.closest(".pick button"); if (b) addUpkeep(list.filter(([n]) => n === b.dataset.n)); }
+});
+$("upr").innerHTML = ropts("");
+$("upf").addEventListener("submit", async e => {
+  e.preventDefault(); const typed = $("upt").value.trim(); if (!typed) return;
+  const q = quick(typed), recur = $("upr").value; $("upt").value = ""; $("upr").value = "";
+  // A repeating job needs a date to repeat from.
+  await run(sb.from("tasks").insert({ title: q.big ? typed : q.title || typed, checklist:UPKEEP, area:"Home & help", owner: q.owner || "Both", due: q.due || (recur ? today() : null), recur })); loadAll();
+});
+function renderFile(){
+  if (EVERYDAY) return;
+  facts.render(); renderThings(); renderUpkeep();
+}
+
 // ---------- search everything ----------
 // Looks through what's already loaded on this phone, so it only ever finds what the database let this person see
 // (surprise gifts and hidden holidays never reach the other person's phone, so they can't turn up here either).
@@ -1959,6 +2209,12 @@ function searchAll(q){
   for (const l of S.links) if (has([l.title, l.grp], ws)) docHits.push({ k:"reno", id:"purchase", t:l.title, d:house + " · Documents · " + (l.grp || "Purchase and offer") });
   add(house + ": notes and documents", docHits);
   add("Delivery plan", PLAN.map(([k, label]) => [k, label, planDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body, "delivery plan"], ws)).map(([k, label, body]) => ({ k:"plan", id:k, t:label, d:"Kids · Baby", x:clip(body, ws) })));
+  if (!EVERYDAY) {
+    add("Care sheet", CARE.map(([k, label]) => [k, label, care.val(k)]).filter(([, label, body]) => body && has([label, body, "care sheet"], ws)).map(([k, label, body]) => ({ k:"care", id:k, t:label, d:"Kids · " + KIDS[0], x:clip(body, ws) })));
+    add("House file", [
+      ...FACTS.map(([k, label]) => [k, label, facts.val(k)]).filter(([, label, body]) => body && has([label, body], ws)).map(([k, label, body]) => ({ k:"fact", id:k, t:label, d:house + " · Key facts", x:clip(body, ws) })),
+      ...things().filter(d => has([d.title, d.body], ws)).map(d => ({ k:"thing", id:d.id, t:d.title, d:house + " · Appliances", x:clip(d.body, ws) }))]);
+  }
   if (EVERYDAY) add("Health details", healthLines().map(([k, label]) => [k, label, healthDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body], ws)).map(([k, label, body]) => ({ k:"health", id:k, t:label, d:"Health", x:clip(body, ws) })));
   add("Contacts", S.contacts.filter(c => has([c.name, c.role, c.grp, c.phone, c.email, c.address, c.notes], ws)).map(c => ({ k:"contact", id:c.id, t:c.name || "New contact", d:[c.role, c.grp, c.phone].filter(Boolean).join(" · "), x:c.notes && clip(c.notes, ws) })));
   add("Renovation purchases", S.buys.filter(b => has([b.item, b.grp, b.room, b.shop, b.order_no, b.notes], ws)).map(b => ({ k:"buy", id:b.id, t:b.item, d:[byLabel(b.status), b.room, b.shop, b.price != null && usd(byTotal(b))].filter(Boolean).join(" · "), x:b.notes && clip(b.notes, ws) })));
@@ -1984,7 +2240,7 @@ function searchAll(q){
 function renderSearch(){
   const q = S.sq.trim(), ws = words(q), res = searchAll(q), n = res.reduce((s, [, l]) => s + l.length, 0);
   $("sqsum").textContent = !q ? "" : n ? `${n} match${n === 1 ? "" : "es"}` : `Nothing in Home base matches "${q}".`;
-  $("sres").innerHTML = !q ? EVERYDAY ? `<p class="hint">Search to-dos, checklists, notes to sort, big dates, health details, contacts, holidays and gifts.</p>` : `<p class="hint">Search to-dos, checklists, notes to sort, big dates, house notes and documents, contacts, contractors, renovation purchases, the delivery plan, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
+  $("sres").innerHTML = !q ? EVERYDAY ? `<p class="hint">Search to-dos, checklists, groceries, notes to sort, big dates, health details, contacts, holidays and gifts.</p>` : `<p class="hint">Search to-dos, checklists, notes to sort, big dates, house notes and documents, the house file, contacts, contractors, renovation purchases, the delivery plan and care sheet, groceries, what's in each box, holidays and gifts.</p>` : res.map(([sec, list]) => `<section class="sgrp"><h3>${esc(sec)} <small>${list.length}</small></h3><ul>${list.slice(0, 25).map(r =>
     `<li><button type="button" class="sr${r.done ? " done" : ""}" data-k="${esc(r.k)}" data-id="${esc(r.id)}"><b>${mark(r.t, ws)}</b>${r.d ? `<span class="srd">${mark(r.d, ws)}</span>` : ""}${r.x ? `<span class="srx">${mark(r.x, ws)}</span>` : ""}</button></li>`).join("")}</ul>${list.length > 25 ? `<p class="hint">and ${list.length - 25} more. Add another word to narrow it down.</p>` : ""}</section>`).join("");
 }
 function openSearch(){ $("srch").hidden = false; document.body.classList.add("sopen"); $("sq").value = S.sq; renderSearch(); $("sq").focus(); $("sq").select(); }
@@ -1995,7 +2251,9 @@ function goTo(k, id){
   closeSearch(); document.activeElement?.blur();
   if (k === "task") {
     const t = S.tasks.find(x => x.id === id); if (!t) return;
-    if (isAddr(t.checklist)) { showView("reno"); showR("address"); }
+    if (t.checklist === GROC) { showView("house"); showHousehold(GROC); renderAll(); flash(q1(`.gr[data-id="${CSS.escape(id)}"]`) || q1(`#grchips [data-id="${CSS.escape(id)}"]`)); return; }
+    if (!EVERYDAY && t.checklist === UPKEEP) { showView("reno"); showR("upkeep"); if (t.done) $("updone").open = true; }
+    else if (isAddr(t.checklist)) { showView("reno"); showR("address"); }
     else showArea(t.checklist ? listArea(t.checklist) : t.area);
     if (t.checklist) S.openLists.add(t.checklist);
     S.open = id; renderAll(); unfold(taskEl(id)); flash(taskEl(id));
@@ -2010,6 +2268,9 @@ function goTo(k, id){
     if (b.unpacked) $("bxdone").open = true;
     renderBoxes(); flash(q1(`.box[data-id="${CSS.escape(id)}"]`));
   } else if (k === "plan") { showKid("Baby"); showView("kids"); $("kplan").open = true; renderAll(); flash(q1(`.pl[data-k="${CSS.escape(id)}"]`)); }
+  else if (k === "care") { showKid(KIDS[0]); showView("kids"); $("kcare").open = true; renderAll(); flash(q1(`#kcarel .pl[data-k="${CSS.escape(id)}"]`)); }
+  else if (k === "fact") { showView("reno"); showR("facts"); renderAll(); flash(q1(`#hfl .pl[data-k="${CSS.escape(id)}"]`)); }
+  else if (k === "thing") { showView("reno"); showR("things"); S.openThing = null; renderAll(); flash(q1(`.th[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "health") { showView("health"); $("hlinfo").open = true; renderAll(); flash(q1(`#hlinfol .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "contact") { S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = null; showView("contacts"); renderAll(); flash($("contacts").querySelector(`.ct[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "buy") { S.bystat = "All"; S.openBuy = id; showView("reno"); showR("buys"); renderAll(); flash(q1(`.by[data-id="${CSS.escape(id)}"]`)); }
