@@ -169,7 +169,7 @@ async function loadAll(){
   // Keep this load on the phone, unless part of it failed and an earlier full copy is already there.
   S.cachedAt = null;
   if (![bx, gf, mb, oc, ct, by].some(r => r.error) || !readCache(S.me)) saveCache();
-  status(""); renderAll(); takeJump();
+  status(""); renderAll(); takeJump(); offerSetup();
 }
 
 // ---------- tabs ----------
@@ -1603,6 +1603,148 @@ $("hlinfol").addEventListener("submit", async e => {
   await run(sb.from("docs").upsert(rec));
 });
 
+// ---------- first-time questions (everyday layout) ----------
+// Each person gets these the first time they open the app. Answers save as they go, into the same places the app keeps
+// everything else. How far each person got is a docs row ("setup:<email>"), and "setup:home" says the shared ones are done.
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const OB = { open:false, i:0, steps:[], added:new Set(), later:false, busy:false };
+const setupDoc = k => S.docs.find(d => d.id === "setup:" + k)?.body || "";
+const meRow = () => S.members.find(m => String(m.email).toLowerCase() === S.me);
+async function saveDoc(id, title, body){
+  const rec = { id, title, body };
+  if ((S.docs.find(d => d.id === id)?.body || "") === body) return true;
+  if (!await run(sb.from("docs").upsert(rec))) return false;
+  const i = S.docs.findIndex(d => d.id === id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+  return true;
+}
+// Saves the lines on a step. "keys" are health lines (see healthLines).
+const healthStep = keys => ({
+  fields: () => keys().map(k => { const [, label, hint] = healthLines().find(x => x[0] === k) || [k, k, ""]; return { id:k, label: label.replace(/^.*: /, "").replace(/^./, c => c.toUpperCase()), type:"area", ph:hint, value: healthDoc(k)?.body || "" }; }),
+  save: async v => { for (const k of keys()) if (!await saveDoc("health:" + k, healthLines().find(x => x[0] === k)?.[1] || "Health", v[k])) return "That didn't save. Check your connection and try again."; }
+});
+async function saveName(v){
+  const name = v.name.slice(0, 20), me = meRow(), was = String(me?.name || "").trim();
+  if (!name) return "Type the name you'd like the app to show.";
+  if (/^(both|all|everyone|shared)$/i.test(name)) return "Please pick a different name. The app already uses that word.";
+  if (S.members.some(m => m !== me && String(m.name || "").trim().toLowerCase() === name.toLowerCase())) return "Someone else here already uses that name.";
+  if (name === was) return;
+  const r = await run(sb.from("members").update({ name }).eq("email", me.email).select());
+  if (!r || !r.length) return "Your name didn't save. Check your connection and try again.";
+  me.name = name;
+  // To-dos remember who they're for by name, so carry them over.
+  if (was) { await run(sb.from("tasks").update({ owner: name }).eq("owner", was)); for (const t of S.tasks) if (t.owner === was) t.owner = name; }
+}
+// Steps where you can add several things. add() returns the new row's key, or a message starting with "!".
+const contactStep = grp => ({
+  list: () => S.contacts.filter(c => c.grp === grp).map(c => ({ key:"contacts:" + c.id, t:c.name, d:[c.role, c.phone].filter(Boolean).join(" · ") })),
+  add: async v => { const r = await run(sb.from("contacts").insert({ name:v.what, role:v.role, phone:v.phone, grp }).select().single()); if (!r) return; if (!S.contacts.some(c => c.id === r.id)) S.contacts.push(r); return "contacts:" + r.id; }
+});
+const famCard = () => S.occs.find(o => o.kind === "family");
+const OBSTEPS = [
+  { id:"name", h:"Welcome to Home base", p:"This is a private place for the two of you to keep to-dos, health details, trips and family dates. A few questions will set it up. Only your name is needed. Skip the rest if you like, and change anything later.",
+    fields: () => [{ id:"name", label:"What should the app call you?", ph:"First name or nickname", value: meRow()?.name || "" }], save: saveName },
+  { id:"health", h:"Your health", p:"Handy at a doctor's visit. You'll both be able to see this.", ...healthStep(() => ["meds:" + S.me, "info:" + S.me]) },
+  { id:"shared", home:true, h:"For both of you", p:"Phone numbers you type become tap to call.", ...healthStep(() => ["pharmacy", "insurance", "emergency"]) },
+  { id:"doctors", home:true, h:"Your doctors", p:"Add the doctors and dentists you see, one at a time.", ...contactStep("Doctors and health"),
+    fields: () => [{ id:"what", label:"Name", ph:"e.g. Dr. Lee" }, { id:"role", label:"What they do", ph:"e.g. Eye doctor" }, { id:"phone", label:"Phone", type:"tel" }] },
+  { id:"bills", home:true, h:"Bills and renewals", p:"What needs paying or renewing? The app shows each one when it's due, and adds the next one when you tick it off.",
+    tips: ["Property tax","Home insurance","Car registration","Car insurance","Passport renewal","Credit card bill"],
+    fields: () => [{ id:"what", label:"What is it?", ph:"e.g. Property tax" }, { id:"due", label:"Next due", type:"date", need:"Add the date it's next due." }, { id:"recur", label:"How often", type:"select", opts:[["yearly","Every year"],["semiannual","Every 6 months"],["quarterly","Every 3 months"],["monthly","Every month"],["","Just once"]] }],
+    list: () => S.tasks.filter(t => t.area === "Money & admin" && !t.done && !t.checklist).map(t => ({ key:"tasks:" + t.id, t:t.title, d:[t.due && fmt(t.due), t.recur && RECUR[t.recur]].filter(Boolean).join(" · ") })),
+    add: async v => { const r = await run(sb.from("tasks").insert({ title:v.what, area:"Money & admin", owner:"Both", due:v.due, recur:v.recur }).select().single()); if (!r) return; if (!S.tasks.some(t => t.id === r.id)) S.tasks.push(r); return "tasks:" + r.id; } },
+  { id:"helpers", home:true, h:"People who help at home", p:"Plumber, electrician, cleaner, gardener, or a neighbor with a spare key.", ...contactStep("Home help and repairs"),
+    fields: () => [{ id:"what", label:"Name", ph:"Person or company" }, { id:"role", label:"What they do", ph:"e.g. Plumber" }, { id:"phone", label:"Phone", type:"tel" }] },
+  { id:"dates", home:true, h:"Birthdays and anniversaries", p:"Whose dates do you like to remember? They show on the calendar and under Holidays every year.",
+    fields: () => [{ id:"what", label:"Whose is it?", ph:"e.g. Grandma" }, { id:"month", label:"Month", type:"select", opts: MONTHS.map((m, i) => [pad(i + 1), m]) }, { id:"day", label:"Day", type:"number", need:"Add the day of the month." }, { id:"kind", label:"Which", type:"select", opts:[["birthday","Birthday"],["anniversary","Anniversary"]] }],
+    list: () => { const o = famCard(); return o ? ocEntries(o).map(e => ({ key:"date:" + e.md + e.kind + e.who, t:(e.kind === "anniversary" ? "💍 " : "🎂 ") + e.who, d:MONTHS[Number(e.md.slice(0, 2)) - 1] + " " + Number(e.md.slice(3)) })) : []; },
+    add: async v => {
+      const d = Number(v.day), m = Number(v.month); if (!Number.isInteger(d) || d < 1 || d > new Date(2024, m, 0).getDate()) return "!That day isn't in " + MONTHS[m - 1] + ".";
+      const e = { who:v.what, md:v.month + "-" + pad(d), kind:v.kind }; let o = famCard();
+      if (o) { const dates = [...(o.dates || []), e]; if (!await run(sb.from("occasions").update({ dates }).eq("id", o.id))) return; o.dates = dates; }
+      else { o = await run(sb.from("occasions").insert({ name:"Family dates", kind:"family", dates:[e], hidden_from:[] }).select().single()); if (!o) return; if (!S.occs.some(x => x.id === o.id)) S.occs.push(o); }
+      return "date:" + e.md + e.kind + e.who; } },
+  { id:"trips", home:true, h:"Looking forward to", p:"A trip, a visit or a celebration. The app counts down the days at the top of Today.",
+    fields: () => [{ id:"what", label:"What is it?", ph:"e.g. Trip to see family" }, { id:"due", label:"When", type:"date", need:"Add the date." }],
+    list: () => [...S.dates].sort((a, b) => a.date.localeCompare(b.date)).map(d => ({ key:"dates:" + d.id, t:d.label, d:fmt(d.date) })),
+    add: async v => { const r = await run(sb.from("dates").insert({ label:v.what, date:v.due }).select().single()); if (!r) return; if (!S.dates.some(d => d.id === r.id)) S.dates.push(r); return "dates:" + r.id; } },
+  { id:"end", h:"You're all set", p:"", tour:["Type anything in the box on Today, like “Call dentist Friday”, and tap Add. The app works out the date.","Tap Calendar on Today to see the month.","Health has your medicines, doctors and appointments. Travel has trips and packing lists.","Tap 📞 at the top for everyone's phone numbers, and 🔍 to find anything.","To answer these questions again, tap Setup questions at the bottom of Today."] }
+];
+// Opens the questions by themselves until this person has been through them once.
+function offerSetup(){
+  if (!EVERYDAY || OB.open || OB.later || S.giftsMissing || S.contactsMissing || !meRow() || setupDoc(S.me) === "done") return;
+  openSetup(false);
+}
+function openSetup(again){
+  if (!meRow()) return;
+  // Whoever goes second is only asked about themselves.
+  OB.steps = OBSTEPS.filter(s => again || !s.home || setupDoc("home") !== "done");
+  OB.i = again ? 0 : Math.max(0, OB.steps.findIndex(s => s.id === setupDoc(S.me)));
+  OB.open = true; OB.added.clear(); $("ob").hidden = false; document.body.classList.add("sopen"); renderSetup();
+}
+function closeSetup(){ OB.open = false; $("ob").hidden = true; document.body.classList.remove("sopen"); showView("board"); renderAll(); }
+function renderSetup(){
+  const s = OB.steps[OB.i], last = s.id === "end";
+  $("obn").textContent = `${OB.i + 1} of ${OB.steps.length}`; $("obh").textContent = last && meRow()?.name ? `You're all set, ${meRow().name}` : s.h; $("obp").textContent = s.p; $("obp").hidden = !s.p; $("obmsg").textContent = "";
+  $("oblater").hidden = last; $("obback").hidden = OB.i === 0; $("obnext").textContent = last ? "Open Home base" : "Next";
+  const fs = s.fields ? s.fields() : [];
+  $("obf").innerHTML = (s.tips ? `<div class="chips obtips">${s.tips.map(t => `<button type="button">${esc(t)}</button>`).join("")}</div>` : "") + fs.map(f => {
+    const at = `data-id="${esc(f.id)}" placeholder="${esc(f.ph || "")}"`;
+    return `<label>${esc(f.label)}${f.type === "area" ? `<textarea rows="4" ${at}>${esc(f.value)}</textarea>` : f.type === "select" ? `<select data-id="${esc(f.id)}">${f.opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select>` : `<input type="${f.type || "text"}"${f.type === "number" ? ' inputmode="numeric" min="1" max="31"' : ""} ${at} value="${esc(f.value || "")}">`}</label>`;
+  }).join("") + (s.add ? `<button class="sec">+ Add to the list</button>` : "");
+  $("obf").hidden = !fs.length;
+  renderSetupList(); $("ob").scrollTop = 0; $("obh").focus({ preventScroll:true });
+}
+function renderSetupList(){
+  const s = OB.steps[OB.i];
+  $("obl").className = s.tour ? "obtour" : "";
+  $("obl").innerHTML = s.tour ? s.tour.map(t => `<li>${esc(t)}</li>`).join("") : s.list ? s.list().map(x => `<li class="cali" style="--c:var(--occ)"><div><b>${esc(x.t)}</b>${x.d ? `<span>${esc(x.d)}</span>` : ""}</div>${OB.added.has(x.key) ? `<button type="button" class="att-x" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.t)}">×</button>` : ""}</li>`).join("") : "";
+}
+const setupValues = () => Object.fromEntries([...$("obf").querySelectorAll("[data-id]")].map(x => [x.dataset.id, x.value.trim()]));
+// Adds what's typed on a list step. Returns false if something needs fixing first.
+async function addSetup(){
+  const s = OB.steps[OB.i], v = setupValues(), say = m => { $("obmsg").textContent = m; return false; };
+  if (!v.what) return say("Type a name first.");
+  const miss = s.fields().find(f => f.need && !v[f.id]); if (miss) return say(miss.need);
+  const key = await s.add(v);
+  if (!key) return say("That didn't save. Check your connection and try again.");
+  if (key[0] === "!") return say(key.slice(1));
+  OB.added.add(key); $("obmsg").textContent = "";
+  for (const x of $("obf").querySelectorAll("input")) x.value = "";
+  renderSetupList(); return true;
+}
+async function busySetup(fn){ if (OB.busy) return; OB.busy = true; $("obnext").disabled = true; try { await fn(); } finally { OB.busy = false; $("obnext").disabled = false; } }
+async function nextSetup(){
+  const s = OB.steps[OB.i];
+  if (s.id === "end") { closeSetup(); return; }
+  if (s.add) { if (setupValues().what && !await addSetup()) return; }
+  else { const bad = await s.save(setupValues()); if (bad) { $("obmsg").textContent = bad; return; } }
+  const to = OB.steps[OB.i + 1], done = setupDoc(S.me) === "done";
+  // The shared questions count as done once someone has reached the end of them.
+  if (to.id === "end" && OB.steps.some(x => x.home) && !await saveDoc("setup:home", "Setup", "done")) return;
+  if (!done && !await saveDoc("setup:" + S.me, "Setup", to.id === "end" ? "done" : to.id)) { $("obmsg").textContent = "That didn't save. Check your connection and try again."; return; }
+  OB.i++; renderSetup();
+}
+$("obnext").addEventListener("click", () => busySetup(nextSetup));
+$("obback").addEventListener("click", () => { if (!OB.busy) { OB.i--; renderSetup(); } });
+$("oblater").addEventListener("click", () => { OB.later = true; closeSetup(); toast("The questions will be here next time you open the app."); });
+$("obgo").addEventListener("click", () => openSetup(true));
+$("obf").addEventListener("submit", e => { e.preventDefault(); busySetup(OB.steps[OB.i].add ? addSetup : nextSetup); });
+$("obf").addEventListener("click", e => { const b = e.target.closest(".obtips button"); if (!b) return; $("obf").querySelector("[data-id=what]").value = b.textContent; $("obf").querySelector("[data-id=due]")?.focus(); });
+$("obl").addEventListener("click", e => {
+  const b = e.target.closest(".att-x"); if (!b) return;
+  busySetup(async () => {
+    const key = b.dataset.key, at = key.indexOf(":"), tbl = key.slice(0, at), id = key.slice(at + 1);
+    if (tbl === "date") {
+      const o = famCard(); if (!o) return; const i = o.dates.findIndex(x => x.md + x.kind + x.who === id); if (i < 0) return;
+      const dates = o.dates.filter((_, k) => k !== i); if (await run(sb.from("occasions").update({ dates }).eq("id", o.id))) o.dates = dates; else return;
+    } else {
+      if (!await run(sb.from(tbl).delete().eq("id", id))) return;
+      S[tbl] = S[tbl].filter(x => x.id !== id);
+    }
+    OB.added.delete(key); renderSetupList();
+  });
+});
+
 // ---------- contacts ----------
 const CGROUPS = EVERYDAY ? ["Doctors and health","Home help and repairs","Money and insurance","Travel","Family and friends","Other"]
   : ["House purchase","Lenders","Inspectors","Contractors","Movers and home help","Preschools and care","Doctors and hospital","Family and friends","Other"];
@@ -1945,6 +2087,7 @@ if (EVERYDAY) {
   for (const b of $("tabs").children) b.hidden = ["reno","kids"].includes(b.dataset.v);
   $("hseg").querySelector('[data-h="Work handoff"]').hidden = true;
   $("dl").placeholder = "e.g. Trip to see family";
+  $("obgo").hidden = false;
 }
 let calOn = ""; try { calOn = localStorage.getItem(CAL_KEY); } catch {}
 if (calOn) showCal(true);

@@ -317,3 +317,10 @@ begin
 end $$;
 revoke all on function helper_read(text), helper_change(text, jsonb) from public;
 grant execute on function helper_read(text), helper_change(text, jsonb) to anon;
+
+-- Setup questions (everyday layout): each person can set the name the app shows for them, and nothing else on the members list.
+-- Safe to run more than once. Emails, and who is on the list, can still only be changed here in Supabase.
+revoke insert, update, delete on members from authenticated, anon;
+grant update (name) on members to authenticated;
+drop policy if exists "members set own name" on members;
+create policy "members set own name" on members for update using (lower(email) = my_email()) with check (lower(email) = my_email());

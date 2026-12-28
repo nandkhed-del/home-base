@@ -71,11 +71,13 @@ Add their email to the `members` table in Supabase (Table Editor > members > Ins
 ## A copy for another household
 The `everyday` folder is the same app for a second household, such as relatives, at `https://YOUR-USERNAME.github.io/home-base/everyday/`. Its tabs are Today, Household, Health, Travel and Holidays, plus Contacts. It has its own database, so neither household can see the other's data in the app. Whoever owns the Supabase account can see what is stored in it. It gets every improvement made here, with nothing to copy across.
 
+**Setup questions:** the first time each person opens it, the app asks their name and health details. Whoever goes first is also asked about the pharmacy, insurance, doctors, bills and renewals, people who help at home, birthdays and upcoming trips. Only the name is required, answers save along the way, and **Finish later** picks up at the same place next time. **Setup questions** at the bottom of Today opens them again.
+
 **Health** has a line for each person's medicines and one for their allergies and conditions, plus the pharmacy, insurance and who to call in an emergency. To-dos, checklists and doctors are below.
 
 To set it up:
-1. In Supabase, create a second project. In its **SQL Editor**, run `schema.sql`, up to the block that starts with `-- Helper access`.
-2. In **Table Editor > members**, add each person's Google email in lower case and the `name` the app should show for them.
+1. In Supabase, create a second project. In its **SQL Editor**, run `schema.sql`. Leave out the block that starts with `-- Helper access`, but include the last one, `-- Setup questions`.
+2. In **Table Editor > members**, add each person's Google email in lower case. Leave `name` empty, because the app asks each of them.
 3. In **Authentication > Sign In / Providers**, turn on Google. You can use the same Google client as your own app once you add the new project's callback address to it.
 4. In **Authentication > URL Configuration**, set Site URL to the address above.
 5. Copy the new project's URL and anon key into `everyday/config.js`.
