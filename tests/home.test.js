@@ -1,7 +1,7 @@
 // Tests for the grocery list, care sheet and house file logic in quick.js. Run with: npm test
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays } = require("../quick.js");
+const { AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays, closedSpan, closedDays } = require("../quick.js");
 
 test("groceries land in the part of the shop they're found in", () => {
   assert.equal(aisle("Bananas"), "Produce");
@@ -56,4 +56,12 @@ test("upkeep dates count on from a day, across month ends", () => {
   assert.equal(addDays("2027-02-04", 30), "2027-03-06");
   assert.equal(addDays("2027-12-31", 1), "2028-01-01");
   assert.equal(isDay("2027-02-04"), true); assert.equal(isDay("Feb 4"), false);
+});
+test("a school closure covers its weekdays and skips weekends", () => {
+  assert.deepEqual(closedDays("2027-09-06", "2027-09-01", "2027-09-30"), ["2027-09-06"]);
+  assert.deepEqual(closedDays("2027-12-30 to 2028-01-04", "2027-12-01", "2028-01-31"), ["2027-12-30", "2027-12-31", "2028-01-03", "2028-01-04"]);
+  assert.deepEqual(closedDays("2027-12-30 to 2028-01-04", "2028-01-01", "2028-01-03"), ["2028-01-03"]);
+});
+test("a closure that can't be read is left off the calendar", () => {
+  for (const b of ["", "next week", "2027-09-10 to 2027-09-06", "2027-01-01 to 2029-01-01"]) assert.equal(closedSpan(b), null);
 });

@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays, closedSpan, closedDays } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -289,6 +289,9 @@ function renderBoard(){
 }
 
 // ---------- calendar ----------
+// Days school is closed are docs rows ("closed:<first day>"): the title is the reason, the body is the day or "first to last".
+const closures = () => S.docs.filter(d => d.id.startsWith("closed:") && closedSpan(d.body)).sort((a, b) => a.body.localeCompare(b.body));
+const closedText = d => { const [a, b] = closedSpan(d.body); return fmt(a) + (b === a ? "" : " to " + fmt(b)); };
 // To-dos on their due dates, later turns of repeating ones, big dates, and holidays and birthdays.
 const calMonthOf = s => s.slice(0, 7);
 function occDates(o, from, to){
@@ -304,6 +307,7 @@ function calItems(from, to){
   for (const d of S.dates) add(d.date, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.label)}</b><span>Big date</span></li>`);
   for (const o of S.occs) for (const [d, name] of occDates(o, from, to)) add(d, "var(--occ)", `<li class="cali" style="--c:var(--occ)"><button type="button" class="cal-oc" data-id="${esc(o.id)}">${esc(name)}</button><span>Holidays</span></li>`);
   for (const d of things()) { const w = thingParse(d.body).warranty; if (isDay(w)) add(w, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.title)}: warranty ends</b><span>House file</span></li>`); }
+  for (const d of closures()) for (const x of closedDays(d.body, from, to)) add(x, "var(--acc)", `<li class="cali" style="--c:var(--acc)"><b>No school: ${esc(d.title)}</b><span>${esc(closedText(d))}</span></li>`);
   const mine = S.tasks.filter(t => S.who === "All" || t.owner === S.who || (S.who !== "Both" && t.owner === "Both"));
   for (const t of mine.sort((a, b) => a.done - b.done || a.title.localeCompare(b.title))) {
     add(t.due, t.done ? "var(--line)" : col(t.area), row(t));
@@ -2203,6 +2207,7 @@ function searchAll(q){
   add("To-dos", S.tasks.filter(t => !t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:tdesc(t), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Checklists", S.tasks.filter(t => t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:t.checklist + (t.done ? " · Done" : ""), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Big dates", S.dates.filter(d => has([d.label], ws)).map(d => ({ k:"date", id:d.id, t:d.label, d:fmt(d.date) })));
+  add("School closures", closures().filter(d => has([d.title, "no school closed"], ws)).map(d => ({ k:"closed", id:closedSpan(d.body)[0], t:"No school: " + d.title, d:closedText(d) })));
   add("Notes to sort", S.inbox.filter(i => has([i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
   const house = $("renotab").textContent;
   const docHits = [];
@@ -2263,6 +2268,7 @@ function goTo(k, id){
     if (t.checklist) S.openLists.add(t.checklist);
     S.open = id; renderAll(); unfold(taskEl(id)); flash(taskEl(id));
   } else if (k === "date") { showView("board"); scrollTo(0, 0); flash(q1(`.dt [data-id="${CSS.escape(id)}"]`)?.closest(".dt") || q1(`.dt[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "closed") { showView("board"); goDay(id); showCal(true); flash($("cald")); }
   else if (k === "inbox") { showView("inbox"); flash(q1(`.inb[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "reno") { showView("reno"); showR(id); }
   else if (k === "bid") { showView("reno"); showR("bids"); S.openBid = null; renderAll(); flash(q1(`.bid[data-bid="${CSS.escape(id)}"]`)); }

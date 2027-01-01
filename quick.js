@@ -185,6 +185,19 @@ function thingBody(t){
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays };
+// ---------- school closures ----------
+// A closure is kept as "2027-01-04" or "2027-01-04 to 2027-01-08". Returns its first and last day, or null if it can't be read.
+function closedSpan(body){
+  const m = /^\s*(\d{4}-\d{2}-\d{2})(?:\s+to\s+(\d{4}-\d{2}-\d{2}))?\s*$/.exec(String(body || "")), to = m && (m[2] || m[1]);
+  return m && to >= m[1] && days(to) - days(m[1]) <= 120 ? [m[1], to] : null;
+}
+// The school days (Monday to Friday) it covers between two days.
+function closedDays(body, from, to){
+  const s = closedSpan(body), out = []; if (!s) return out;
+  for (let d = s[0]; d <= s[1]; d = addDays(d, 1)) if (d >= from && d <= to && parse(d).getDay() % 6) out.push(d);
+  return out;
+}
+
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays, closedSpan, closedDays };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);
