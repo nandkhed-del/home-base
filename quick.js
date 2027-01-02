@@ -182,9 +182,32 @@ function thingBody(t){
   const one = v => String(v || "").replace(/\s*\n\s*/g, " ").trim();
   return [...THING_KEYS.filter(([k]) => one(t[k])).map(([k, label]) => label + ": " + one(t[k])), String(t.notes || "").trim()].filter(Boolean).join("\n");
 }
+// ---------- items to buy ----------
+// An item is two saved rows: what the family typed ("want:<id>") and what the price check found ("wantp:<id>"),
+// so a price check never overwrites an edit. Both are JSON; anything unreadable counts as empty.
+function wantParse(body){ try { const o = JSON.parse(body || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch { return {}; } }
+const price = v => { const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
+// Stores cheapest first; ones that are sold out, then ones with no price to show, go last.
+function wantStores(found){
+  const rank = s => price(s.p) === null ? 2 : s.ok === false ? 1 : 0;
+  return (Array.isArray(found.stores) ? found.stores : []).filter(s => s && s.s).sort((a, b) => rank(a) - rank(b) || (price(a.p) ?? 0) - (price(b.p) ?? 0));
+}
+// A price counts as a sale at 10% or more under the usual one, or at the price the family said to watch for.
+function wantDeal(want, found){
+  const best = wantStores(found).find(s => s.ok !== false && price(s.p) !== null); if (!best) return { best:null, sale:false, off:0 };
+  const p = price(best.p), usual = price(found.usual), target = price(want.target), off = usual && p < usual ? Math.round((1 - p / usual) * 100) : 0;
+  return { best:{ ...best, p }, off, hit: !!target && p <= target, sale: (!!target && p <= target) || (!!usual && p <= usual * 0.9) };
+}
+// What was typed or pasted: a link (with or without words around it), or just a name.
+function wantTyped(text){
+  const t = String(text || "").replace(/\s+/g, " ").trim(), m = /https?:\/\/\S+/i.exec(t);
+  if (m) return { link: m[0].replace(/^http:/i, "https:"), name: t.replace(m[0], " ").replace(/\s+/g, " ").trim() };
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*$/i.test(t)) return { link:"https://" + t, name:"" };
+  return { link:"", name:t };
+}
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays };
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, isDay, addDays };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);

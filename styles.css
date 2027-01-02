@@ -437,3 +437,23 @@ body.sopen{overflow:hidden}
 .upsug{margin-top:22px}.upsug h3{margin:0 0 4px;font-size:17px}
 #updone{margin-bottom:8px}
 @media(max-width:440px){#rseg button{font-size:13px;padding:0 2px}}
+
+/* Items to buy */
+.wt{display:grid;gap:8px}
+.wt.hot{box-shadow:inset 0 0 0 2px var(--acc)}
+.wthd{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:center;width:100%;padding:0;background:none;color:var(--ink);text-align:start;font-weight:400}
+.wtimg{position:relative;display:grid;place-items:center;width:84px;height:84px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:30px;overflow:hidden}
+.wtimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;padding:4px}
+.wtn{display:grid;gap:3px;justify-items:start}.wtn>b{line-height:1.25;overflow-wrap:anywhere}
+.wtbest{font-size:14px;color:var(--mut)}.wtbest strong{font-size:20px;color:var(--ink)}
+.wtsale{background:var(--acc);color:var(--bg);border-radius:99px;padding:1px 10px;font-size:13px;font-weight:700}
+.wtst{gap:0}
+.wtst li{border-top:1px solid var(--line)}
+.wtst a,.wtst div{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:46px;padding:6px 0;color:var(--ink);text-decoration:none}
+.wtst small{display:block;font-size:12.5px;font-weight:400;color:var(--mut)}
+.wtst .wtp{flex:none;font-weight:800;text-align:end}
+.wtst .out .wtp{color:var(--mut)}
+.wt .acts .row{margin:0;flex-wrap:nowrap}
+/* Five sections on a phone: give each tab the width its name needs. */
+#rseg button{flex:1 1 auto;padding:0 2px}
+@media(max-width:600px){#rseg button{font-size:13px}}
