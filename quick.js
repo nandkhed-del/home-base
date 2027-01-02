@@ -187,16 +187,35 @@ function thingBody(t){
 // so a price check never overwrites an edit. Both are JSON; anything unreadable counts as empty.
 function wantParse(body){ try { const o = JSON.parse(body || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch { return {}; } }
 const price = v => { const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
-// Stores cheapest first; ones that are sold out, then ones with no price to show, go last.
+// What a store really costs once card cash back ("back", a percent) is taken off.
+const afterBack = s => { const p = price(s.p), b = Number(s.back); return p === null ? null : b > 0 && b < 100 ? Math.round(p * (100 - b)) / 100 : p; };
+// Stores cheapest first after cash back; ones that are sold out, then ones with no price to show, go last.
 function wantStores(found){
   const rank = s => price(s.p) === null ? 2 : s.ok === false ? 1 : 0;
-  return (Array.isArray(found.stores) ? found.stores : []).filter(s => s && s.s).sort((a, b) => rank(a) - rank(b) || (price(a.p) ?? 0) - (price(b.p) ?? 0));
+  return (Array.isArray(found.stores) ? found.stores : []).filter(s => s && s.s).sort((a, b) => rank(a) - rank(b) || (afterBack(a) ?? 0) - (afterBack(b) ?? 0));
 }
-// A price counts as a sale at 10% or more under the usual one, or at the price the family said to watch for.
+// The best store is the cheapest after cash back. A sale goes by shelf prices, like the usual price it's compared with:
+// 10% or more under the usual one, or at the price the family said to watch for.
 function wantDeal(want, found){
-  const best = wantStores(found).find(s => s.ok !== false && price(s.p) !== null); if (!best) return { best:null, sale:false, off:0 };
-  const p = price(best.p), usual = price(found.usual), target = price(want.target), off = usual && p < usual ? Math.round((1 - p / usual) * 100) : 0;
-  return { best:{ ...best, p }, off, hit: !!target && p <= target, sale: (!!target && p <= target) || (!!usual && p <= usual * 0.9) };
+  const open = wantStores(found).filter(s => s.ok !== false && price(s.p) !== null), best = open[0]; if (!best) return { best:null, sale:false, off:0 };
+  const p = Math.min(...open.map(s => price(s.p))), usual = price(found.usual), target = price(want.target), off = usual && p < usual ? Math.round((1 - p / usual) * 100) : 0;
+  return { best:{ ...best, p: price(best.p), net: afterBack(best) }, off, hit: !!target && p <= target, sale: (!!target && p <= target) || (!!usual && p <= usual * 0.9) };
+}
+// Options for the same thing sit together under a category, A to Z, cheapest first. Ones with no category come last.
+function wantGroups(list){
+  const by = new Map(), net = w => wantDeal(w, w.found || {}).best?.net ?? Infinity;
+  for (const w of list) { const cat = String(w.cat || "").trim(), k = cat.toLowerCase(); if (!by.has(k)) by.set(k, { cat, on:[], out:[] }); by.get(k)[cat && w.out ? "out" : "on"].push(w); }
+  for (const g of by.values()) if (g.cat) g.on.sort((a, b) => { const x = net(a), y = net(b); return x === y ? 0 : x - y; });
+  return [...by.values()].sort((a, b) => !a.cat - !b.cat || a.cat.localeCompare(b.cat));
+}
+// The side by side table: one row per detail that any option has, e.g. { label:"Battery", values:["2 hours", ""] }.
+function wantSpecs(list){
+  const rows = new Map();
+  list.forEach((w, i) => { for (const x of Array.isArray(w.found?.specs) ? w.found.specs : []) {
+    if (!Array.isArray(x) || !x[0] || x[1] === undefined || x[1] === null) continue;
+    const k = String(x[0]).trim().toLowerCase(); if (!rows.has(k)) rows.set(k, { label:String(x[0]).trim(), values:list.map(() => "") }); rows.get(k).values[i] = String(x[1]);
+  } });
+  return [...rows.values()];
 }
 // What was typed or pasted: a link (with or without words around it), or just a name.
 function wantTyped(text){
@@ -208,6 +227,6 @@ function wantTyped(text){
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, isDay, addDays };
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);

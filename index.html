@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
 
@@ -257,11 +257,13 @@
       </div>
       <div id="r-want" hidden>
         <h2>Items to buy</h2>
-        <p class="hint">Paste a link or type what you want. The price check adds the picture and three or four places to buy it, then watches for sales.</p>
-        <form id="wtf" class="row kadd">
+        <p class="hint">Paste a link or a name. Stores and prices fill in by themselves, usually within a day.</p>
+        <form id="wtf" class="kadd">
           <input id="wti" autocomplete="off" enterkeyhint="done" placeholder="Paste a link, or type an item" aria-label="Link or name of an item to buy">
+          <input id="wtc" list="wtcats" autocomplete="off" placeholder="Category, e.g. Rugs (optional)" aria-label="Category">
           <button>Add</button>
         </form>
+        <datalist id="wtcats"></datalist>
         <div id="wants"></div>
         <details id="wtdone" class="tp-done" hidden><summary>Bought (<span id="wtdn">0</span>)</summary><div id="wtdl"></div></details>
       </div>
@@ -406,9 +408,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=27"></script>
-<script src="supabase.js?v=27"></script>
-<script src="quick.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="config.js?v=28"></script>
+<script src="supabase.js?v=28"></script>
+<script src="quick.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
