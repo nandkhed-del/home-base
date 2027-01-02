@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=26">
+<link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
 
@@ -83,6 +83,7 @@
       <div class="chips" id="who"></div>
       <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="togro" class="tosort" hidden><span>🛒 <span id="gron"></span></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="towant" class="tosort" hidden><span>🏷️ <span id="wtn"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="toplan" class="tosort" hidden><span>🧳 <span id="tpn"></span></span><span aria-hidden="true">›</span></button>
       <div class="seg calseg" id="calseg">
         <button type="button" data-c="list" aria-pressed="true">List</button>
@@ -180,6 +181,7 @@
         <button type="button" data-g="purchase" aria-pressed="true">Purchase</button>
         <button type="button" data-g="moving" aria-pressed="false">Moving</button>
         <button type="button" data-g="renovation" aria-pressed="false">Renovation</button>
+        <button type="button" data-g="want" aria-pressed="false">To buy</button>
         <button type="button" data-g="file" aria-pressed="false">House file</button>
       </div>
       <div class="subseg" id="rsub" hidden></div>
@@ -254,6 +256,16 @@
       <div id="r-address" hidden>
         <p class="hint">Everyone who needs the new address. Tick each one off once it's changed.</p>
         <div id="addrlists"></div>
+      </div>
+      <div id="r-want" hidden>
+        <h2>Items to buy</h2>
+        <p class="hint">Paste a link or type what you want. The price check adds the picture and three or four places to buy it, then watches for sales.</p>
+        <form id="wtf" class="row kadd">
+          <input id="wti" autocomplete="off" enterkeyhint="done" placeholder="Paste a link, or type an item" aria-label="Link or name of an item to buy">
+          <button>Add</button>
+        </form>
+        <div id="wants"></div>
+        <details id="wtdone" class="tp-done" hidden><summary>Bought (<span id="wtdn">0</span>)</summary><div id="wtdl"></div></details>
       </div>
       <div id="r-facts" hidden>
         <p class="hint">Where things are and who to call, so either of you can find it in a hurry. Tap a line to fill it in. Phone numbers you type become tap to call.</p>
@@ -396,9 +408,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="everyday/config.js?v=26"></script>
-<script src="supabase.js?v=26"></script>
-<script src="quick.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="everyday/config.js?v=27"></script>
+<script src="supabase.js?v=27"></script>
+<script src="quick.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

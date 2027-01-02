@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, isDay, addDays } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -194,7 +194,7 @@ function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else { renderKids(); renderCare(); } renderContacts(); renderBuys(); renderTopics(); renderGroceries(); renderFile();
+  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else { renderKids(); renderCare(); } renderContacts(); renderBuys(); renderTopics(); renderGroceries(); renderFile(); renderWants();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -741,6 +741,7 @@ const RGROUPS = {
   purchase: [["todo-purchase","To-dos"],["purchase","Notes and documents"]],
   moving: [["todo-moving","To-dos"],["boxes","Boxes"],["address","Address updates"]],
   renovation: [["todo-renovation","To-dos"],["bids","Bids"],["compare","Compare"],["package","Package"],["buys","Purchases"]],
+  want: [["want","Items to buy"]],
   file: [["facts","Key facts"],["things","Appliances"],["upkeep","Upkeep"]]
 };
 const RVIEWS = Object.values(RGROUPS).flat().map(([v]) => v);
@@ -2125,6 +2126,78 @@ $("things").addEventListener("submit", async e => {
   await run(sb.from("docs").upsert(rec));
 });
 
+// ---------- items to buy ----------
+// What you're shopping for, with where to buy it and a price check that runs outside the app (see README).
+// The app writes the "want:" row. The price check writes the matching "wantp:" row: name, picture, stores and prices.
+const wants = () => S.docs.filter(d => d.id.startsWith("want:")).map(d => {
+  const w = wantParse(d.body), fd = S.docs.find(x => x.id === "wantp:" + d.id.slice(5)), found = fd ? wantParse(fd.body) : {};
+  return { ...w, id:d.id, typed:d.title, found, name: d.title || found.name || (w.link ? linkName(w.link) : "New item") };
+}).sort((a, b) => String(b.added || "").localeCompare(String(a.added || "")));
+const wantDay = s => isDay(s) ? fmt(s) : "";
+function wantCard(w){
+  const open = S.openWant === w.id, f = w.found, stores = wantStores(f), { best, sale, hit, off } = wantDeal(w, f), img = safeLink(f.img), link = safeLink(w.link), usual = price(f.usual), low = f.low && price(f.low.p), checked = wantDay(f.at);
+  const tag = w.bought ? "" : hit ? `<span class="wtsale">At your price</span>` : sale ? `<span class="wtsale">On sale, ${off}% under usual</span>` : "";
+  const facts = [usual && `Usually ${money2(usual)}`, low && `Lowest seen ${money2(low)}${f.low.d ? ` (${esc(f.low.d)})` : ""}`, price(w.target) && `Watching for ${money2(price(w.target))}`].filter(Boolean);
+  const input = (k, label, type, extra = "") => `<label>${label}<input data-wt="${k}" type="${type}" value="${esc(w[k] ?? "")}" ${extra}></label>`;
+  return `<article class="ct wt${sale && !w.bought ? " hot" : ""}" data-id="${esc(w.id)}">
+<button type="button" class="wthd" aria-expanded="${open}"><span class="wtimg" aria-hidden="true">🛍️${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</span><span class="wtn"><b>${esc(w.name)}</b>${tag}<span class="wtbest">${best ? `<strong>${esc(money2(best.p))}</strong> at ${esc(best.s)}` : stores.length ? "No price in stock right now" : "Waiting for the first price check"}</span></span></button>
+${stores.length && !w.bought ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : ""}</span>`;
+    return `<li class="${s.ok === false ? "out" : ""}">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`; }).join("")}</ul>` : ""}
+${facts.length || checked ? `<p class="ctd">${facts.join(" · ")}${checked ? `${facts.length ? "<br>" : ""}Prices checked ${esc(checked)}. Confirm at the store before you buy.` : ""}</p>` : ""}
+${f.note && !w.bought ? `<p class="nt">${esc(f.note)}</p>` : ""}${w.notes && !open ? `<p class="nt">${esc(w.notes)}</p>` : ""}
+${!stores.length && link && !open ? `<p class="ctd"><a href="${esc(link)}" target="_blank" rel="noopener">Open your link</a></p>` : ""}
+${open ? `<form class="edit wt-f"><label>Name<input data-wt="typed" value="${esc(w.typed)}" placeholder="${esc(f.name || "Filled in by the price check")}" autocomplete="off"></label>
+<div class="g">${input("target", "Tell us at or under $", "number", 'inputmode="decimal" min="0" step="0.01" placeholder="Optional"')}${input("link", "Your link", "url", 'inputmode="url" placeholder="https://…"')}</div>
+<label>Notes<textarea data-wt="notes" rows="2" placeholder="Size, color, needs the battery included">${esc(w.notes || "")}</textarea></label>
+<div class="acts"><button type="button" class="del wt-del">Delete</button><span class="row"><button type="button" class="wt-buy">${w.bought ? "Not bought yet" : "Bought it"}</button><button class="wt-s">Save</button></span></div></form>` : ""}
+</article>`;
+}
+function renderWants(){
+  const all = EVERYDAY ? [] : wants(), on = all.filter(w => !w.bought), done = all.filter(w => w.bought), deals = on.filter(w => wantDeal(w, w.found).sale);
+  $("wants").innerHTML = on.length ? on.map(wantCard).join("") : `<p class="empty">Nothing here yet. Paste a link, or type what you're looking for.</p>`;
+  $("wtdone").hidden = !done.length; $("wtdn").textContent = done.length; $("wtdl").innerHTML = done.map(wantCard).join("");
+  const d = deals[0] && wantDeal(deals[0], deals[0].found);
+  $("towant").hidden = !deals.length;
+  $("wtn").textContent = deals.length === 1 ? `${deals[0].name}: ${money2(d.best.p)} at ${d.best.s}` : `${deals.length} items to buy are on sale`;
+}
+async function saveWant(id, title, w){
+  const body = JSON.stringify({ link:w.link || "", target:price(w.target), notes:w.notes || "", bought:w.bought || null, added:w.added }), rec = { id, title, body };
+  const i = S.docs.findIndex(d => d.id === id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+  S.openWant = null; document.activeElement?.blur(); renderAll();
+  return run(sb.from("docs").upsert(rec));
+}
+// The open card's boxes on top of what's saved, or null if the link can't be used.
+function wantForm(card){
+  const v = { ...wants().find(x => x.id === card.dataset.id) }; for (const i of card.querySelectorAll("[data-wt]")) v[i.dataset.wt] = i.value.trim();
+  if (v.link && !safeLink(v.link)) { status("Links need to start with https://", true); card.querySelector("[data-wt=link]").focus(); return null; }
+  status(""); v.typed = v.typed.slice(0, 120); return v;
+}
+$("wtf").addEventListener("submit", async e => {
+  e.preventDefault(); const t = wantTyped($("wti").value); if (!t.link && !t.name) return;
+  if (t.link && !safeLink(fixUrl(t.link))) { status("That link doesn't look right. Copy it again from the store's page.", true); return; }
+  status(""); $("wti").value = "";
+  if (await saveWant("want:" + crypto.randomUUID(), t.name.slice(0, 120), { link:t.link && fixUrl(t.link), added:new Date().toISOString() })) toast("Added. Stores and prices fill in at the next price check.");
+});
+// A picture the store no longer serves (or no signal) leaves the plain icon showing.
+$("r-want").addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
+$("r-want").addEventListener("click", async e => {
+  const card = e.target.closest(".wt"); if (!card) return; const id = card.dataset.id, w = wants().find(x => x.id === id); if (!w) return;
+  if (e.target.closest(".wthd")) { S.openWant = S.openWant === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".wt-buy")) { const was = w.bought, v = wantForm(card); if (!v) return;
+    await saveWant(id, v.typed, { ...v, bought: was ? null : iso(new Date()) }); if (!was) toast("Bought " + w.name, () => saveWant(id, w.typed, w)); }
+  else if (e.target.closest(".wt-del")) {
+    const ids = [id, "wantp:" + id.slice(5)], gone = S.docs.filter(d => ids.includes(d.id));
+    S.openWant = null; document.activeElement?.blur(); S.docs = S.docs.filter(d => !ids.includes(d.id)); renderAll();
+    await run(sb.from("docs").delete().in("id", ids));
+    toast("Deleted " + w.name, () => run(sb.from("docs").upsert(gone.map(({ id, title, body }) => ({ id, title, body })))).then(loadAll));
+  }
+});
+$("r-want").addEventListener("submit", e => {
+  const card = e.target.closest(".wt"), w = card && wants().find(x => x.id === card.dataset.id); if (!w) return;
+  e.preventDefault(); const v = wantForm(card); if (v) saveWant(w.id, v.typed, v);
+});
+$("towant").addEventListener("click", () => { showView("reno"); showR("want"); });
+
 // Suggested jobs: [title, repeats, days after you get the keys]. The first week ones happen once.
 const FIRSTWEEK = [
   ["Photograph every room and the meter readings","",0],["Rekey or change the locks","",1],["Find and tag the water, gas and power shutoffs","",1],
@@ -2220,6 +2293,8 @@ function searchAll(q){
       ...FACTS.map(([k, label]) => [k, label, facts.val(k)]).filter(([, label, body]) => body && has([label, body], ws)).map(([k, label, body]) => ({ k:"fact", id:k, t:label, d:house + " · Key facts", x:clip(body, ws) })),
       ...things().filter(d => has([d.title, d.body], ws)).map(d => ({ k:"thing", id:d.id, t:d.title, d:house + " · Appliances", x:clip(d.body, ws) }))]);
   }
+  if (!EVERYDAY) add("Items to buy", wants().filter(w => has([w.name, w.notes, w.link, ...wantStores(w.found).map(s => s.s)], ws)).map(w => { const { best } = wantDeal(w, w.found);
+    return { k:"want", id:w.id, t:w.name, d:[house, w.bought ? "Bought" : best && money2(best.p) + " at " + best.s].filter(Boolean).join(" · "), x:w.notes && clip(w.notes, ws) }; }));
   if (EVERYDAY) add("Health details", healthLines().map(([k, label]) => [k, label, healthDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body], ws)).map(([k, label, body]) => ({ k:"health", id:k, t:label, d:"Health", x:clip(body, ws) })));
   add("Contacts", S.contacts.filter(c => has([c.name, c.role, c.grp, c.phone, c.email, c.address, c.notes], ws)).map(c => ({ k:"contact", id:c.id, t:c.name || "New contact", d:[c.role, c.grp, c.phone].filter(Boolean).join(" · "), x:c.notes && clip(c.notes, ws) })));
   add("Renovation purchases", S.buys.filter(b => has([b.item, b.grp, b.room, b.shop, b.order_no, b.notes], ws)).map(b => ({ k:"buy", id:b.id, t:b.item, d:[byLabel(b.status), b.room, b.shop, b.price != null && usd(byTotal(b))].filter(Boolean).join(" · "), x:b.notes && clip(b.notes, ws) })));
@@ -2276,6 +2351,7 @@ function goTo(k, id){
   else if (k === "care") { showKid(KIDS[0]); showView("kids"); $("kcare").open = true; renderAll(); flash(q1(`#kcarel .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "fact") { showView("reno"); showR("facts"); renderAll(); flash(q1(`#hfl .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "thing") { showView("reno"); showR("things"); S.openThing = null; renderAll(); flash(q1(`.th[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "want") { showView("reno"); showR("want"); S.openWant = null; if (wants().find(w => w.id === id)?.bought) $("wtdone").open = true; renderAll(); flash(q1(`.wt[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "health") { showView("health"); $("hlinfo").open = true; renderAll(); flash(q1(`#hlinfol .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "contact") { S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = null; showView("contacts"); renderAll(); flash($("contacts").querySelector(`.ct[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "buy") { S.bystat = "All"; S.openBuy = id; showView("reno"); showR("buys"); renderAll(); flash(q1(`.by[data-id="${CSS.escape(id)}"]`)); }

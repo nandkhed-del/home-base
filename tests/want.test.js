@@ -1,0 +1,27 @@
+// Tests for the Items to buy logic in quick.js. Run with: npm test
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { wantParse, wantStores, wantDeal, wantTyped } = require("../quick.js");
+const found = { usual:100, stores:[{ s:"A", p:95 }, { s:"B", p:70, ok:false }, { s:"C" }, { s:"D", p:"$92.50" }] };
+
+test("stores run cheapest first, with sold out and unpriced ones last", () => {
+  assert.deepEqual(wantStores(found).map(s => s.s), ["D", "A", "B", "C"]);
+  assert.deepEqual(wantStores({}), []);
+});
+test("a sale is 10% under the usual price, and a sold out store doesn't count", () => {
+  assert.equal(wantDeal({}, found).best.p, 92.5); assert.equal(wantDeal({}, found).sale, false);
+  const d = wantDeal({}, { usual:100, stores:[{ s:"A", p:90 }] }); assert.equal(d.sale, true); assert.equal(d.off, 10);
+  assert.equal(wantDeal({}, { stores:[{ s:"A", p:5 }] }).sale, false);
+  assert.equal(wantDeal({}, {}).best, null);
+});
+test("the price you're waiting for counts as a sale whatever the usual price is", () => {
+  assert.equal(wantDeal({ target:95 }, found).hit, true); assert.equal(wantDeal({ target:95 }, found).sale, true);
+  assert.equal(wantDeal({ target:"" }, found).sale, false);
+});
+test("a link, a link with words, or just a name can be added", () => {
+  assert.deepEqual(wantTyped(" https://shop.example.com/p/1?x=2 "), { link:"https://shop.example.com/p/1?x=2", name:"" });
+  assert.deepEqual(wantTyped("Blue rug https://shop.example.com/rug"), { link:"https://shop.example.com/rug", name:"Blue rug" });
+  assert.deepEqual(wantTyped("shop.example.com/rug"), { link:"https://shop.example.com/rug", name:"" });
+  assert.deepEqual(wantTyped("14-inch mower, 40V"), { link:"", name:"14-inch mower, 40V" });
+});
+test("a damaged row reads as empty", () => { assert.deepEqual(wantParse("oops"), {}); assert.deepEqual(wantParse("[1]"), {}); assert.deepEqual(wantParse(null), {}); });
