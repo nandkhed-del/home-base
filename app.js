@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays, closedSpan, closedDays, KSLOTS, kidParse, kidBody, kidDay, kidWeek, isBag } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -194,7 +194,7 @@ function renderTitle(){ $("ttl").textContent = { board:"Home base", inbox:"Notes
 function renderAll(){
   if (editing()) { pending = true; return; }
   pending = false;
-  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else { renderKids(); renderCare(); } renderContacts(); renderBuys(); renderTopics(); renderGroceries(); renderFile(); renderWants();
+  setPeople(); renderDates(); renderBoard(); renderInbox(); renderLists(); renderReno(); renderPurchase(); renderBoxes(); renderHouseName(); renderGifts(); renderAddresses(); if (EVERYDAY) renderHealth(); else { renderKids(); renderCare(); renderPlan(); renderBags(); } renderContacts(); renderBuys(); renderTopics(); renderGroceries(); renderFile(); renderWants();
   if (!$("srch").hidden) renderSearch();
 }
 
@@ -255,12 +255,13 @@ function setPeople(){
 }
 $("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.who = b.dataset.w; try { localStorage.setItem(WHO_KEY, S.who); } catch {} chips(); renderBoard(); } });
 
-function row(t){
+// plain leaves out the area and "both of you", for short lists where every line has the same ones.
+function row(t, plain){
   const late = t.due && !t.done && days(t.due) < 0, open = S.open === t.id;
   return `<li class="task${t.done?" done":""}" data-id="${esc(t.id)}" style="--c:${col(t.area)}">
 <input type="checkbox" class="ck" ${t.done?"checked":""} aria-label="Mark done: ${esc(t.title)}">
 <div><button type="button" class="ttl" aria-expanded="${open}">${esc(t.title)}</button>
-<div class="meta"><span class="ar">${esc(t.area)}</span>${t.checklist && t.checklist !== t.area && S.view === "board" ? `<span>${esc(t.checklist)}</span>` : ""}<span>${t.owner==="Both"?"Both of you":esc(t.owner)}</span>${t.due?`<span class="${late?"late":""}">${late?"Overdue, ":""}${esc(fmt(t.due))}</span>`:""}${t.recur?`<span>Repeats ${esc(RECUR[t.recur]||"").toLowerCase()}</span>`:""}</div>
+<div class="meta">${plain === true ? "" : `<span class="ar">${esc(t.area)}</span>`}${t.checklist && t.checklist !== t.area && S.view === "board" ? `<span>${esc(t.checklist)}</span>` : ""}${plain === true && t.owner === "Both" ? "" : `<span>${t.owner==="Both"?"Both of you":esc(t.owner)}</span>`}${t.due?`<span class="${late?"late":""}">${late?"Overdue, ":""}${esc(fmt(t.due))}</span>`:""}${t.recur?`<span>Repeats ${esc(RECUR[t.recur]||"").toLowerCase()}</span>`:""}</div>
 ${t.notes && !open ? `<p class="nt">${esc(t.notes)}</p>` : ""}
 ${!open ? attList(t, false) : ""}
 ${open ? `<div class="edit">
@@ -289,6 +290,9 @@ function renderBoard(){
 }
 
 // ---------- calendar ----------
+// Days school is closed are docs rows ("closed:<first day>"): the title is the reason, the body is the day or "first to last".
+const closures = () => S.docs.filter(d => d.id.startsWith("closed:") && closedSpan(d.body)).sort((a, b) => a.body.localeCompare(b.body));
+const closedText = d => { const [a, b] = closedSpan(d.body); return fmt(a) + (b === a ? "" : " to " + fmt(b)); };
 // To-dos on their due dates, later turns of repeating ones, big dates, and holidays and birthdays.
 const calMonthOf = s => s.slice(0, 7);
 function occDates(o, from, to){
@@ -304,6 +308,7 @@ function calItems(from, to){
   for (const d of S.dates) add(d.date, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.label)}</b><span>Big date</span></li>`);
   for (const o of S.occs) for (const [d, name] of occDates(o, from, to)) add(d, "var(--occ)", `<li class="cali" style="--c:var(--occ)"><button type="button" class="cal-oc" data-id="${esc(o.id)}">${esc(name)}</button><span>Holidays</span></li>`);
   for (const d of things()) { const w = thingParse(d.body).warranty; if (isDay(w)) add(w, "var(--ink)", `<li class="cali" style="--c:var(--ink)"><b>${esc(d.title)}: warranty ends</b><span>House file</span></li>`); }
+  for (const d of closures()) for (const x of closedDays(d.body, from, to)) add(x, "var(--acc)", `<li class="cali" style="--c:var(--acc)"><b>No school: ${esc(d.title)}</b><span>${esc(closedText(d))}</span></li>`);
   const mine = S.tasks.filter(t => S.who === "All" || t.owner === S.who || (S.who !== "Both" && t.owner === "Both"));
   for (const t of mine.sort((a, b) => a.done - b.done || a.title.localeCompare(b.title))) {
     add(t.due, t.done ? "var(--line)" : col(t.area), row(t));
@@ -365,7 +370,7 @@ async function toggleDone(id, done){
     await run(sb.from("tasks").insert({ ...rest, ...keep, due: nextDue(t), done:false }));
     toast("Done. Next one added for " + fmt(nextDue(t)), attach, label);
     loadAll();
-  } else toast("Done", attach, label);
+  } else if (!isBag(t.checklist)) toast("Done", attach, label);
 }
 async function removeTask(id){
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -624,7 +629,8 @@ function listHtml(name){
   const done = items.filter(t => t.done).length, pct = items.length ? Math.round(done / items.length * 100) : 0;
   return `<section class="list lf" data-list="${esc(name)}"><details${isAddr(name) || S.openLists.has(name) ? " open" : ""}>
 <summary><b>${esc(name)}</b><small>${done} of ${items.length}</small><span class="bar"><i style="width:${pct}%"></i></span></summary>
-<ul>${items.map(row).join("")}</ul>
+${isBag(name) && done ? `<div class="bagtop"><span>${done === items.length ? "All packed." : `${items.length - done} still to pack.`}</span><button type="button" class="sec bagre">Start again</button></div>` : ""}
+<ul>${items.map(t => row(t, isBag(name))).join("")}</ul>
 <form class="row additem"><input placeholder="Add to ${esc(name)}" aria-label="Add to ${esc(name)}"><button>Add</button></form>
 </details></section>`;
 }
@@ -634,7 +640,7 @@ document.addEventListener("toggle", e => {
 }, true);
 function renderLists(){
   const names = listNames(), addr = names.filter(isAddr);
-  $("klists").innerHTML = names.filter(n => !isAddr(n) && listArea(n) === S.kid).map(listHtml).join("");
+  $("klists").innerHTML = names.filter(n => !isAddr(n) && !isBag(n) && listArea(n) === S.kid).map(listHtml).join("");
   $("addrlists").innerHTML = (addr.length ? addr : ["Address updates"]).map(listHtml).join("");
   fillFiles($("addrlists")); fillFiles($("klists"));
 }
@@ -2052,6 +2058,119 @@ $("kcarego").addEventListener("click", async () => {
   }
 });
 
+// ---------- who has the older child ----------
+// Docs rows, so it needs no setup: "kidweek:1" to "kidweek:5" are the usual Monday to Friday, and "kidday:<date>" is a day
+// that's different (see kidDay). One row a day, so two phones can change different days at once.
+const KNAMES = ["Monday","Tuesday","Wednesday","Thursday","Friday"];
+const kdoc = id => S.docs.find(d => d.id === id);
+const kdayOf = d => kidDay(kdoc("kidweek:" + parse(d).getDay())?.body, kdoc("kidday:" + d)?.body, closures().find(c => closedDays(c.body, d, d).length)?.title);
+const kwho = n => n === "Both" ? "both of you" : n;
+const kshort = d => parse(d).toLocaleDateString(undefined, { weekday:"short", month:"short", day:"numeric" });
+const kline = v => [v.closed && "no school" + (v.reason ? ` (${v.reason})` : ""), ...KSLOTS.map(([k, label]) => v[k] && label.toLowerCase() + " " + kwho(v[k])), v.note].filter(Boolean).join(" · ");
+// Days in the next two weeks with no school and nobody down for them.
+const kneed = () => Array.from({ length:15 }, (_, n) => addDays(today(), n)).filter(d => parse(d).getDay() % 6 && kdayOf(d).need);
+// Anyone typed in before can be picked again.
+function kpeople(){
+  const used = S.docs.filter(d => /^kid(week|day):/.test(d.id)).flatMap(d => { const v = kidParse(d.body); return KSLOTS.map(([k]) => v[k]); });
+  return [...new Set([...WHO.slice(1), "Both", ...used.filter(Boolean).sort((a, b) => a.localeCompare(b))])];
+}
+function kform(id, name, v, off){
+  const day = id.startsWith("kidday:"), names = kpeople();
+  return `<form class="pl edit kd-f${v.closed ? " shut" : ""}" data-id="${esc(id)}"><b>${esc(name)}</b>
+${day ? `<label class="chk"><input type="checkbox" class="kd-c"${v.closed ? " checked" : ""}> No school${off ? ` (${esc(off)})` : " this day"}</label>` : ""}
+<div class="g">${KSLOTS.map(([k, label]) => `<label class="ks-${k}">${k === "day" ? "Daytime (no school)" : label}<select data-ks="${k}"><option value="">Not set</option>${names.map(n => `<option value="${esc(n)}"${n === v[k] ? " selected" : ""}>${n === "Both" ? "Both of you" : esc(n)}</option>`).join("")}<option value="+">Someone else…</option></select><input data-ko="${k}" placeholder="Their name" aria-label="${label}: their name" autocomplete="off" hidden></label>`).join("")}</div>
+<label>Note<input data-kn value="${esc(v.note)}" placeholder="e.g. Half day, out at noon" autocomplete="off"></label>
+<div class="acts">${day && kdoc(id) ? `<button type="button" class="del kd-r">Back to the usual</button>` : ""}<span class="row"><button type="button" class="kd-x">Cancel</button><button class="kd-s">Save</button></span></div></form>`;
+}
+function renderPlan(){
+  const need = kneed(), now = today(), set = S.docs.some(d => d.id.startsWith("kidweek:")), any = set || S.docs.some(d => d.id.startsWith("kidday:") && d.id.slice(7) >= now);
+  const line = parse(now).getDay() % 6 ? kline(kdayOf(now)) : "";
+  $("tokid").hidden = !line || !any; $("tokidn").textContent = `${KIDS[0]} today: ${line}`;
+  $("toneed").hidden = !need.length;
+  if (need.length) $("toneedn").textContent = `No school ${kshort(need[0])}. Who has ${KIDS[0]}?${need.length > 1 ? ` (and ${need.length - 1} more day${need.length > 2 ? "s" : ""})` : ""}`;
+  $("kwho").hidden = S.kid !== KIDS[0];
+  $("kwhon").textContent = need.length ? `${need.length} day${need.length > 1 ? "s" : ""} to cover` : set ? "" : "Not set up yet";
+  const usual = !!S.kusual, week = kidWeek(S.kweek || now), here = kidWeek(now)[0];
+  for (const b of $("kwseg").children) b.setAttribute("aria-pressed", String((b.dataset.w === "usual") === usual));
+  $("kwnav").hidden = usual; $("kwt").textContent = `${week[0] === here ? (week[0] > now ? "Next week, " : "This week, ") : ""}${fmt(week[0])} to ${fmt(week[4])}`;
+  $("kwp").disabled = week[0] <= here;
+  $("kwhint").textContent = usual ? "What a normal week looks like. Every week starts from this." : set ? "Tap a day to change just that day." : "Start with Usual week, so you only fill it in once. Then change single days here.";
+  $("kwl").innerHTML = KNAMES.map((name, i) => {
+    const d = week[i], id = usual ? "kidweek:" + (i + 1) : "kidday:" + d, v = usual ? kidDay(kdoc(id)?.body) : kdayOf(d), title = usual ? name : kshort(d);
+    if (S.kedit === id) return kform(id, title, v, usual ? "" : closures().find(c => closedDays(c.body, d, d).length)?.title);
+    const bits = KSLOTS.filter(([k]) => v[k]).map(([k, label]) => `<span><small>${label}</small> ${esc(v[k] === "Both" ? "Both of you" : v[k])}</span>`).join("");
+    return `<div class="pl kd${!usual && d === now ? " now" : ""}" data-id="${esc(id)}"><button type="button" class="pl-go" aria-label="Change ${esc(title)}"><b>${esc(title)}${!usual && d === now ? " · Today" : ""}</b><span class="pl-e">${bits || v.closed ? "Edit" : "Add"}</span></button>
+${v.closed ? `<p class="kd-shut">No school${v.reason ? ": " + esc(v.reason) : ""}</p>` : ""}${v.need ? `<p class="kd-need">Nobody is down for the daytime yet.</p>` : ""}
+${bits ? `<div class="kd-b">${bits}</div>` : v.closed ? "" : `<p class="mut">Nothing set</p>`}${v.note ? `<p class="mut">${esc(v.note)}</p>` : ""}${!usual && v.own ? `<p class="mut">Different from the usual week</p>` : ""}</div>`;
+  }).join("");
+}
+function kclose(){ S.kedit = null; document.activeElement?.blur(); renderAll(); }
+function openPlan(d, edit){ showKid(KIDS[0]); showView("kids"); $("kwho").open = true; S.kusual = false; S.kweek = d; S.kedit = edit ? "kidday:" + d : null; document.activeElement?.blur(); renderAll(); $("kwho").scrollIntoView({ block:"start" }); }
+$("kwseg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.kusual = b.dataset.w === "usual"; kclose(); } });
+const moveWeek = n => { S.kweek = addDays(kidWeek(S.kweek || today())[0], 7 * n); kclose(); };
+$("kwp").addEventListener("click", () => moveWeek(-1));
+$("kwn").addEventListener("click", () => moveWeek(1));
+$("kwl").addEventListener("click", e => {
+  if (e.target.closest(".kd-x")) kclose();
+  else if (e.target.closest(".kd-r")) {
+    const d = kdoc(e.target.closest(".kd-f").dataset.id); if (!d) return;
+    S.docs = S.docs.filter(x => x !== d); kclose();
+    run(sb.from("docs").delete().eq("id", d.id));
+    toast("Back to the usual", () => run(sb.from("docs").upsert({ id:d.id, title:d.title, body:d.body })).then(loadAll));
+  } else if (e.target.closest(".pl-go")) { S.kedit = e.target.closest(".kd").dataset.id; document.activeElement?.blur(); renderPlan(); $("kwl").querySelector(".kd-f select, .kd-f input")?.focus({ preventScroll:true }); }
+});
+$("kwl").addEventListener("change", e => {
+  const f = e.target.closest(".kd-f"); if (!f) return;
+  if (e.target.matches(".kd-c")) f.classList.toggle("shut", e.target.checked);
+  else if (e.target.dataset.ks) { const o = f.querySelector(`[data-ko="${e.target.dataset.ks}"]`); o.hidden = e.target.value !== "+"; if (!o.hidden) o.focus(); }
+});
+$("kwl").addEventListener("submit", async e => {
+  e.preventDefault(); const f = e.target, id = f.dataset.id, d = id.slice(7), v = { note: f.querySelector("[data-kn]").value };
+  for (const [k] of KSLOTS) { const s = f.querySelector(`[data-ks="${k}"]`).value; v[k] = s === "+" ? f.querySelector(`[data-ko="${k}"]`).value : s; }
+  if (id.startsWith("kidday:")) {
+    const shut = f.querySelector(".kd-c").checked, off = closures().some(c => closedDays(c.body, d, d).length);
+    v.school = shut === off ? "" : shut ? "closed" : "open";
+    if (shut) v.drop = v.pick = "";
+  }
+  const rec = { id, title: "Who has " + KIDS[0] + ": " + (id.startsWith("kidday:") ? d : KNAMES[id.slice(8) - 1]), body: kidBody(v) };
+  const i = S.docs.findIndex(x => x.id === id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
+  kclose();
+  await run(sb.from("docs").upsert(rec));
+});
+$("tokid").addEventListener("click", () => openPlan(today()));
+$("toneed").addEventListener("click", () => { const d = kneed()[0]; if (d) openPlan(d, true); });
+
+// ---------- bag lists ----------
+// Ordinary checklists whose name ends in "bag" (or "packing list"). Ticking means packed, and Start again unticks them all.
+const BAGS = [
+  ["School bag","Eshaan",["Lunch and snack","Water bottle","Spare clothes","Jacket","Sun hat","Nap blanket","Forms to hand in"]],
+  ["Diaper bag","Baby",["Diapers","Wipes","Changing pad","Diaper cream","Spare baby clothes","Burp cloths","Bottle and milk","Swaddle or blanket","Bags for dirty things","Spare top for you"]],
+  ["Hospital bag","Baby",["ID and insurance card","Birth wishes","Phone charger, long cable","Toiletries","Robe and slippers","Comfortable clothes","Going-home outfit","Snacks and water bottle","Pillow","Baby's going-home outfit","Baby blanket","Car seat, fitted in the car","Change of clothes for your partner"]]
+];
+const hasList = n => listNames().some(x => x.toLowerCase() === n.toLowerCase());
+function renderBags(){
+  const l = listNames().filter(n => isBag(n) && !isAddr(n) && listArea(n) === S.kid), add = BAGS.filter(([n, kid]) => kid === S.kid && !hasList(n));
+  $("kbagn").textContent = l.length ? `${l.length} list${l.length > 1 ? "s" : ""}` : "Not set up yet";
+  $("kbagl").innerHTML = l.map(listHtml).join(""); fillFiles($("kbagl"));
+  $("kbagadd").innerHTML = add.map(([n]) => `<button type="button" data-n="${esc(n)}">+ ${esc(n)}</button>`).join(""); $("kbagadd").hidden = !add.length;
+}
+$("kbagadd").addEventListener("click", async e => {
+  const b = e.target.closest("button"), bag = b && BAGS.find(([n]) => n === b.dataset.n); if (!bag || hasList(bag[0])) return;
+  b.disabled = true; S.openLists.add(bag[0]);
+  const made = await run(sb.from("tasks").insert(bag[2].map(title => ({ title, checklist:bag[0], area:bag[1], owner:"Both" }))).select());
+  if (Array.isArray(made)) { for (const r of made) if (!S.tasks.some(t => t.id === r.id)) S.tasks.push(r); renderAll(); } else b.disabled = false;
+});
+async function setPacked(ids, patch){
+  for (const t of S.tasks) if (ids.includes(t.id)) Object.assign(t, patch);
+  renderAll(); await run(sb.from("tasks").update(patch).in("id", ids));
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".bagre"); if (!b) return;
+  const ids = S.tasks.filter(t => t.checklist === b.closest(".lf").dataset.list && t.done).map(t => t.id), at = new Date().toISOString();
+  document.activeElement?.blur(); setPacked(ids, { done:false, done_at:null });
+  toast("Ready to pack again", () => setPacked(ids, { done:true, done_at:at }));
+});
+
 // ---------- house file ----------
 // Key facts are docs rows ("home:<key>"). Each appliance is a docs row too ("thing:<id>"): its name is the title and
 // the rest is plain "Label: value" lines (see thingParse). Upkeep is the "Home upkeep" checklist. None of it needs setup.
@@ -2324,6 +2443,7 @@ function searchAll(q){
   add("To-dos", S.tasks.filter(t => !t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:tdesc(t), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Checklists", S.tasks.filter(t => t.checklist && has(tparts(t), ws)).sort(tsort).map(t => ({ k:"task", id:t.id, t:t.title, d:t.checklist + (t.done ? " · Done" : ""), x:t.notes && clip(t.notes, ws), done:t.done })));
   add("Big dates", S.dates.filter(d => has([d.label], ws)).map(d => ({ k:"date", id:d.id, t:d.label, d:fmt(d.date) })));
+  add("School closures", closures().filter(d => has([d.title, "no school closed"], ws)).map(d => ({ k:"closed", id:closedSpan(d.body)[0], t:"No school: " + d.title, d:closedText(d) })));
   add("Notes to sort", S.inbox.filter(i => has([i.body], ws)).map(i => ({ k:"inbox", id:i.id, t:clip(i.body, ws, 90), d:"Added " + fmt(i.created_at.slice(0, 10)) })));
   const house = $("renotab").textContent;
   const docHits = [];
@@ -2337,6 +2457,8 @@ function searchAll(q){
   add("Delivery plan", PLAN.map(([k, label]) => [k, label, planDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body, "delivery plan"], ws)).map(([k, label, body]) => ({ k:"plan", id:k, t:label, d:"Kids · Baby", x:clip(body, ws) })));
   if (!EVERYDAY) {
     add("Care sheet", CARE.map(([k, label]) => [k, label, care.val(k)]).filter(([, label, body]) => body && has([label, body, "care sheet"], ws)).map(([k, label, body]) => ({ k:"care", id:k, t:label, d:"Kids · " + KIDS[0], x:clip(body, ws) })));
+    add("Who has " + KIDS[0], S.docs.filter(d => (d.id.startsWith("kidweek:") || (d.id.startsWith("kidday:") && d.id.slice(7) >= today())) && d.body && has([d.title, d.body], ws)).sort((x, y) => x.id.localeCompare(y.id))
+      .map(d => ({ k:"kidplan", id:d.id, t:d.id.startsWith("kidweek:") ? "Usual " + KNAMES[d.id.slice(8) - 1] : kshort(d.id.slice(7)), d:"Kids · " + KIDS[0], x:kline(kidParse(d.body)) })));
     add("House file", [
       ...FACTS.map(([k, label]) => [k, label, facts.val(k)]).filter(([, label, body]) => body && has([label, body], ws)).map(([k, label, body]) => ({ k:"fact", id:k, t:label, d:house + " · Key facts", x:clip(body, ws) })),
       ...things().filter(d => has([d.title, d.body], ws)).map(d => ({ k:"thing", id:d.id, t:d.title, d:house + " · Appliances", x:clip(d.body, ws) }))]);
@@ -2386,6 +2508,7 @@ function goTo(k, id){
     if (t.checklist) S.openLists.add(t.checklist);
     S.open = id; renderAll(); unfold(taskEl(id)); flash(taskEl(id));
   } else if (k === "date") { showView("board"); scrollTo(0, 0); flash(q1(`.dt [data-id="${CSS.escape(id)}"]`)?.closest(".dt") || q1(`.dt[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "closed") { showView("board"); goDay(id); showCal(true); flash($("cald")); }
   else if (k === "inbox") { showView("inbox"); flash(q1(`.inb[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "reno") { showView("reno"); showR(id); }
   else if (k === "bid") { showView("reno"); showR("bids"); S.openBid = null; renderAll(); flash(q1(`.bid[data-bid="${CSS.escape(id)}"]`)); }
@@ -2397,6 +2520,7 @@ function goTo(k, id){
     renderBoxes(); flash(q1(`.box[data-id="${CSS.escape(id)}"]`));
   } else if (k === "plan") { showKid("Baby"); showView("kids"); $("kplan").open = true; renderAll(); flash(q1(`.pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "care") { showKid(KIDS[0]); showView("kids"); $("kcare").open = true; renderAll(); flash(q1(`#kcarel .pl[data-k="${CSS.escape(id)}"]`)); }
+  else if (k === "kidplan") { openPlan(id.startsWith("kidday:") ? id.slice(7) : today()); S.kusual = id.startsWith("kidweek:"); renderPlan(); flash(q1(`#kwl [data-id="${CSS.escape(id)}"]`)); }
   else if (k === "fact") { showView("reno"); showR("facts"); renderAll(); flash(q1(`#hfl .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "thing") { showView("reno"); showR("things"); S.openThing = null; renderAll(); flash(q1(`.th[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "want") { const w = wants().find(x => x.id === id); if (!w) return; showWants(wantPlace(w)); S.openWant = null; renderAll(); unfold(q1(`.wt[data-id="${CSS.escape(id)}"]`)); flash(q1(`.wt[data-id="${CSS.escape(id)}"]`)); }
