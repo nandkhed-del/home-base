@@ -468,3 +468,14 @@ body.sopen{overflow:hidden}
 .wtcat>summary::-webkit-details-marker{display:none}.wtcat .tp-done{margin:0 0 8px}
 .wtcat .cmp{width:auto}.wtcat .cmp th[scope=row]{min-width:80px}
 .wtcat .tp-done>summary::after{content:" ›";color:var(--mut)}.wtcat .tp-done[open]>summary::after{content:" ⌄"}
+
+/* who has the older child, and bag lists */
+.need{background:light-dark(#f6ddd6,#4a2a23);color:light-dark(#5b2418,#f6d9d0)}
+#kwnav h3{flex:1;margin:0;text-align:center;font-size:16px}#kwnav button:disabled{opacity:.35}
+.kd.now{box-shadow:inset 0 0 0 2px var(--ink)}
+.kd-b{display:flex;flex-wrap:wrap;gap:4px 18px}.kd-b small{color:var(--mut);font-size:13px}
+.kd p.kd-shut{font-weight:700}.kd p.kd-need{color:var(--acc);font-weight:700}
+.kd-f.shut .ks-drop,.kd-f.shut .ks-pick{display:none}
+.kd-f .acts .row{margin:0;margin-inline-start:auto;flex-wrap:nowrap}
+.bagtop{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0;color:var(--mut);font-size:14px}
+#kbagadd{margin-top:12px}

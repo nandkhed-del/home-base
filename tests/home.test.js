@@ -1,7 +1,7 @@
 // Tests for the grocery list, care sheet and house file logic in quick.js. Run with: npm test
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays } = require("../quick.js");
+const { AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, isDay, addDays, closedSpan, closedDays, kidParse, kidBody, kidDay, kidWeek, isBag } = require("../quick.js");
 
 test("groceries land in the part of the shop they're found in", () => {
   assert.equal(aisle("Bananas"), "Produce");
@@ -56,4 +56,41 @@ test("upkeep dates count on from a day, across month ends", () => {
   assert.equal(addDays("2027-02-04", 30), "2027-03-06");
   assert.equal(addDays("2027-12-31", 1), "2028-01-01");
   assert.equal(isDay("2027-02-04"), true); assert.equal(isDay("Feb 4"), false);
+});
+test("a school closure covers its weekdays and skips weekends", () => {
+  assert.deepEqual(closedDays("2027-09-06", "2027-09-01", "2027-09-30"), ["2027-09-06"]);
+  assert.deepEqual(closedDays("2027-12-30 to 2028-01-04", "2027-12-01", "2028-01-31"), ["2027-12-30", "2027-12-31", "2028-01-03", "2028-01-04"]);
+  assert.deepEqual(closedDays("2027-12-30 to 2028-01-04", "2028-01-01", "2028-01-03"), ["2028-01-03"]);
+});
+test("a closure that can't be read is left off the calendar", () => {
+  for (const b of ["", "next week", "2027-09-10 to 2027-09-06", "2027-01-01 to 2029-01-01"]) assert.equal(closedSpan(b), null);
+});
+
+test("a day of the kid plan survives being saved and read back", () => {
+  const v = { drop:"Alex", pick:"Sam", day:"", eve:"Both", school:"", note:"Half day: out at noon" };
+  assert.deepEqual(kidParse(kidBody(v)), v);
+  assert.equal(kidBody({ drop:" ", note:"two\nlines" }), "Note: two lines");
+  assert.equal(kidParse(null).drop, "");
+});
+test("a day follows the usual week until it has its own entry", () => {
+  const usual = "Drop-off: Alex\nPick-up: Sam";
+  assert.equal(kidDay(usual).drop, "Alex"); assert.equal(kidDay(usual).own, false);
+  const own = kidDay(usual, "Drop-off: Sam"); assert.equal(own.drop, "Sam"); assert.equal(own.pick, ""); assert.equal(own.own, true);
+  assert.equal(kidDay(usual, "").drop, "");
+});
+test("a day with no school needs someone for the daytime", () => {
+  const usual = "Drop-off: Alex\nPick-up: Sam\nEvening: Sam", d = kidDay(usual, undefined, "Staff day");
+  assert.deepEqual([d.drop, d.pick, d.eve, d.reason, d.need], ["", "", "Sam", "Staff day", true]);
+  assert.equal(kidDay(usual, "Daytime: Grandma", "Staff day").need, false);
+  assert.equal(kidDay(usual, "School: closed").need, true);
+  const open = kidDay(usual, "School: open\nDrop-off: Alex", "Staff day"); assert.deepEqual([open.closed, open.need, open.drop], [false, false, "Alex"]);
+  assert.equal(kidDay(usual).need, false);
+});
+test("the week runs Monday to Friday, and a weekend shows the one ahead", () => {
+  assert.deepEqual(kidWeek("2027-01-06"), ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08"]);
+  assert.equal(kidWeek("2027-01-02")[0], "2027-01-04"); assert.equal(kidWeek("2027-01-03")[0], "2027-01-04"); assert.equal(kidWeek("2027-01-01")[0], "2026-12-28");
+});
+test("bag lists are known by the end of their name", () => {
+  for (const n of ["Hospital bag", "School bag ", "Gym Bags", "Summer packing list"]) assert.ok(isBag(n), n);
+  for (const n of ["Bag returns", "Packing the kitchen", "Groceries", null]) assert.ok(!isBag(n), String(n));
 });

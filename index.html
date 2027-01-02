@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Home base">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=30">
+<link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
 
@@ -79,6 +79,8 @@
         <ul id="aas" class="atts"></ul>
       </div>
       <div class="chips" id="who"></div>
+      <button type="button" id="toneed" class="tosort need" hidden><span>⚠️ <span id="toneedn"></span></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="tokid" class="tosort" hidden><span>🎒 <span id="tokidn"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="tosort" class="tosort" hidden><span>📥 <span id="inn"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="togro" class="tosort" hidden><span>🛒 <span id="gron"></span></span><span aria-hidden="true">›</span></button>
       <button type="button" id="towant" class="tosort" hidden><span>🏷️ <span id="wtn"></span></span><span aria-hidden="true">›</span></button>
@@ -134,6 +136,19 @@
         <div id="kplanl"></div>
       </details>
       <details id="kbuy" class="fold kplan" hidden><summary>To buy <small id="kbuyn"></small></summary></details>
+      <details id="kwho" class="fold kplan" hidden>
+        <summary>Who has Eshaan <small id="kwhon"></small></summary>
+        <div class="seg" id="kwseg"><button type="button" data-w="week" aria-pressed="true">Week by week</button><button type="button" data-w="usual" aria-pressed="false">Usual week</button></div>
+        <div class="calh" id="kwnav"><button type="button" class="sec" id="kwp" aria-label="Week before">‹</button><h3 id="kwt" aria-live="polite"></h3><button type="button" class="sec" id="kwn" aria-label="Week after">›</button></div>
+        <p class="hint" id="kwhint"></p>
+        <div id="kwl" class="pls"></div>
+      </details>
+      <details id="kbag" class="fold kplan">
+        <summary>Bag lists <small id="kbagn"></small></summary>
+        <p class="hint">Tick things off as you pack, then tap Start again for next time. Any checklist whose name ends in "bag" shows here.</p>
+        <div id="kbagl"></div>
+        <div id="kbagadd" class="pick"></div>
+      </details>
       <details id="kcare" class="fold kplan" hidden>
         <summary>Care sheet <small id="kcaren"></small></summary>
         <p class="hint">What a sitter or grandparent needs to know. Tap a line to fill it in, then send it as a message. Every line you fill in goes in the message, so leave out anything they shouldn't have.</p>
@@ -398,9 +413,9 @@
 
 <div id="toast" hidden role="status"><span id="tm"></span><button type="button" id="undo">Undo</button></div>
 
-<script src="config.js?v=30"></script>
-<script src="supabase.js?v=30"></script>
-<script src="quick.js?v=30"></script>
-<script src="app.js?v=30"></script>
+<script src="config.js?v=31"></script>
+<script src="supabase.js?v=31"></script>
+<script src="quick.js?v=31"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>

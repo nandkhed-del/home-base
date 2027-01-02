@@ -228,6 +228,41 @@ function wantTyped(text){
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays };
+// ---------- school closures ----------
+// A closure is kept as "2027-01-04" or "2027-01-04 to 2027-01-08". Returns its first and last day, or null if it can't be read.
+function closedSpan(body){
+  const m = /^\s*(\d{4}-\d{2}-\d{2})(?:\s+to\s+(\d{4}-\d{2}-\d{2}))?\s*$/.exec(String(body || "")), to = m && (m[2] || m[1]);
+  return m && to >= m[1] && days(to) - days(m[1]) <= 120 ? [m[1], to] : null;
+}
+// The school days (Monday to Friday) it covers between two days.
+function closedDays(body, from, to){
+  const s = closedSpan(body), out = []; if (!s) return out;
+  for (let d = s[0]; d <= s[1]; d = addDays(d, 1)) if (d >= from && d <= to && parse(d).getDay() % 6) out.push(d);
+  return out;
+}
+
+// ---------- who has the older child ----------
+// A day is kept as "Label: value" lines: "Drop-off: Alex". There is one for each weekday of the usual week, and one for
+// any date that is different. "School" is only there when a day differs from the school calendar.
+const KSLOTS = [["drop","Drop-off"],["pick","Pick-up"],["day","Daytime"],["eve","Evening"]];
+const KLINES = [...KSLOTS, ["school","School"], ["note","Note"]];
+function kidParse(body){
+  const v = Object.fromEntries(KLINES.map(([k]) => [k, ""]));
+  for (const l of String(body || "").split("\n")) { const m = /^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i.exec(l), k = m && KLINES.find(x => x[1].toLowerCase() === m[1].toLowerCase()); if (k) v[k[0]] = m[2]; }
+  return v;
+}
+const kidBody = v => KLINES.map(([k, label]) => [label, String(v[k] || "").replace(/\s+/g, " ").trim()]).filter(([, x]) => x).map(([label, x]) => `${label}: ${x}`).join("\n");
+// What a day looks like: its own entry if it has one, otherwise the usual one. off is the school calendar's reason for
+// being closed. With no school there is no drop-off or pick-up, and someone has to be down for the daytime.
+function kidDay(usual, own, off){
+  const has = own !== null && own !== undefined, v = kidParse(has ? own : usual), closed = v.school === "closed" || (!!off && v.school !== "open");
+  return { ...v, ...(closed ? { drop:"", pick:"" } : {}), own: has, closed, reason: closed ? off || "" : "", need: closed && !v.day };
+}
+// Monday to Friday of a date's week. At the weekend that's the week ahead.
+function kidWeek(date){ const w = parse(date).getDay(), mon = addDays(date, w === 0 ? 1 : w === 6 ? 2 : 1 - w); return [0, 1, 2, 3, 4].map(n => addDays(mon, n)); }
+// Lists to pack again and again: "School bag", "Packing list".
+const isBag = name => /\bbags?$|\bpacking list$/i.test(String(name || "").trim());
+
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays, closedSpan, closedDays, KSLOTS, kidParse, kidBody, kidDay, kidWeek, isBag };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);
