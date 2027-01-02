@@ -201,11 +201,12 @@ function wantDeal(want, found){
   const p = Math.min(...open.map(s => price(s.p))), usual = price(found.usual), target = price(want.target), off = usual && p < usual ? Math.round((1 - p / usual) * 100) : 0;
   return { best:{ ...best, p: price(best.p), net: afterBack(best) }, off, hit: !!target && p <= target, sale: (!!target && p <= target) || (!!usual && p <= usual * 0.9) };
 }
-// Options for the same thing sit together under a category, A to Z, cheapest first. Ones with no category come last.
+// Items with the same category sit together, A to Z; ones with no category come last. A category is either options for
+// the same thing (the price check has found details to compare them by: cheapest first) or just a section, such as Baby.
 function wantGroups(list){
   const by = new Map(), net = w => wantDeal(w, w.found || {}).best?.net ?? Infinity;
   for (const w of list) { const cat = String(w.cat || "").trim(), k = cat.toLowerCase(); if (!by.has(k)) by.set(k, { cat, on:[], out:[] }); by.get(k)[cat && w.out ? "out" : "on"].push(w); }
-  for (const g of by.values()) if (g.cat) g.on.sort((a, b) => { const x = net(a), y = net(b); return x === y ? 0 : x - y; });
+  for (const g of by.values()) if ((g.choose = !!g.cat && [...g.on, ...g.out].some(w => wantSpecs([w]).length))) g.on.sort((a, b) => { const x = net(a), y = net(b); return x === y ? 0 : x - y; });
   return [...by.values()].sort((a, b) => !a.cat - !b.cat || a.cat.localeCompare(b.cat));
 }
 // The side by side table: one row per detail that any option has, e.g. { label:"Battery", values:["2 hours", ""] }.
