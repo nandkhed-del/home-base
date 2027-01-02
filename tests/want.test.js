@@ -25,3 +25,8 @@ test("a link, a link with words, or just a name can be added", () => {
   assert.deepEqual(wantTyped("14-inch mower, 40V"), { link:"", name:"14-inch mower, 40V" });
 });
 test("a damaged row reads as empty", () => { assert.deepEqual(wantParse("oops"), {}); assert.deepEqual(wantParse("[1]"), {}); assert.deepEqual(wantParse(null), {}); });
+test("cash back decides the best store, and shelf prices decide a sale", () => {
+  const f = { usual:100, stores:[{ s:"A", p:97 }, { s:"B", p:100, back:5 }, { s:"C", p:99, back:"x" }] }, d = wantDeal({}, f);
+  assert.deepEqual(wantStores(f).map(s => s.s), ["B", "A", "C"]);
+  assert.equal(d.best.p, 100); assert.equal(d.best.net, 95); assert.equal(d.sale, false); assert.equal(d.off, 3);
+});

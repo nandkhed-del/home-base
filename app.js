@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, isDay, addDays } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, afterBack, isDay, addDays } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -2140,8 +2140,8 @@ function wantCard(w){
   const facts = [usual && `Usually ${money2(usual)}`, low && `Lowest seen ${money2(low)}${f.low.d ? ` (${esc(f.low.d)})` : ""}`, price(w.target) && `Watching for ${money2(price(w.target))}`].filter(Boolean);
   const input = (k, label, type, extra = "") => `<label>${label}<input data-wt="${k}" type="${type}" value="${esc(w[k] ?? "")}" ${extra}></label>`;
   return `<article class="ct wt${sale && !w.bought ? " hot" : ""}" data-id="${esc(w.id)}">
-<button type="button" class="wthd" aria-expanded="${open}"><span class="wtimg" aria-hidden="true">🛍️${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</span><span class="wtn"><b>${esc(w.name)}</b>${tag}<span class="wtbest">${best ? `<strong>${esc(money2(best.p))}</strong> at ${esc(best.s)}` : stores.length ? "No price in stock right now" : "Waiting for the first price check"}</span></span></button>
-${stores.length && !w.bought ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : ""}</span>`;
+<button type="button" class="wthd" aria-expanded="${open}"><span class="wtimg" aria-hidden="true">🛍️${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</span><span class="wtn"><b>${esc(w.name)}</b>${tag}<span class="wtbest">${best ? `<strong>${esc(money2(best.p))}</strong> at ${esc(best.s)}${best.net < best.p ? `<br>${esc(money2(best.net))} after ${esc(best.back)}% back` : ""}` : stores.length ? "No price in stock right now" : "Waiting for the first price check"}</span></span></button>
+${stores.length && !w.bought ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : p && afterBack(s) < p ? `<small>${esc(money2(afterBack(s)))} after ${esc(s.back)}% back</small>` : ""}</span>`;
     return `<li class="${s.ok === false ? "out" : ""}">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`; }).join("")}</ul>` : ""}
 ${facts.length || checked ? `<p class="ctd">${facts.join(" · ")}${checked ? `${facts.length ? "<br>" : ""}Prices checked ${esc(checked)}. Confirm at the store before you buy.` : ""}</p>` : ""}
 ${f.note && !w.bought ? `<p class="nt">${esc(f.note)}</p>` : ""}${w.notes && !open ? `<p class="nt">${esc(w.notes)}</p>` : ""}
