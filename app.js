@@ -2134,23 +2134,25 @@ const wants = () => S.docs.filter(d => d.id.startsWith("want:")).map(d => {
   return { ...w, id:d.id, typed:d.title, found, name: d.title || found.name || (w.link ? linkName(w.link) : "New item") };
 }).sort((a, b) => String(b.added || "").localeCompare(String(a.added || "")));
 const wantDay = s => isDay(s) ? fmt(s) : "";
+// Closed, an item is one short row. Tapping it shows the stores and details, and Edit shows the boxes to fill in.
 function wantCard(w){
-  const open = S.openWant === w.id, f = w.found, stores = wantStores(f), { best, sale, hit, off } = wantDeal(w, f), img = safeLink(f.img), link = safeLink(w.link), usual = price(f.usual), low = f.low && price(f.low.p), checked = wantDay(f.at);
-  const tag = w.bought || w.out ? "" : hit ? `<span class="wtsale">At your price</span>` : sale ? `<span class="wtsale">On sale, ${off}% under usual</span>` : "";
+  const open = S.openWant === w.id, edit = open && S.wtEdit, f = w.found, stores = wantStores(f), { best, sale, hit, off } = wantDeal(w, f), img = safeLink(f.img), link = safeLink(w.link), usual = price(f.usual), low = f.low && price(f.low.p), checked = wantDay(f.at);
+  const tag = w.bought || w.out ? "" : hit ? `<span class="wtsale">At your price</span>` : sale ? `<span class="wtsale">Sale, ${off}% off usual</span>` : "";
   const facts = [usual && `Usually ${money2(usual)}`, low && `Lowest seen ${money2(low)}${f.low.d ? ` (${esc(f.low.d)})` : ""}`, price(w.target) && `Watching for ${money2(price(w.target))}`].filter(Boolean);
   const input = (k, label, type, extra = "") => `<label>${label}<input data-wt="${k}" type="${type}" value="${esc(w[k] ?? "")}" ${extra}></label>`;
   return `<article class="ct wt${sale && !w.bought && !w.out ? " hot" : ""}" data-id="${esc(w.id)}">
-<button type="button" class="wthd" aria-expanded="${open}"><span class="wtimg" aria-hidden="true">🛍️${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</span><span class="wtn"><b>${esc(w.name)}</b>${tag}<span class="wtbest">${best ? `<strong>${esc(money2(best.p))}</strong> at ${esc(best.s)}${best.net < best.p ? `<br>${esc(money2(best.net))} after ${esc(best.back)}% back` : ""}` : stores.length ? "No price in stock right now" : "Waiting for the first price check"}</span></span></button>
-${stores.length && !w.bought && (open || !w.cat) ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : p && afterBack(s) < p ? `<small>${esc(money2(afterBack(s)))} after ${esc(s.back)}% back</small>` : ""}</span>`;
+<button type="button" class="wthd" aria-expanded="${open}"><span class="wtimg" aria-hidden="true">🛍️${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</span><span class="wtn"><b>${esc(w.name)}</b>${tag}<span class="wtbest">${best ? `<strong>${esc(money2(best.p))}</strong> at ${esc(best.s)}${open && best.net < best.p ? `<br>${esc(money2(best.net))} after ${esc(best.back)}% back` : ""}` : stores.length ? "No price in stock right now" : "Waiting for the first price check"}</span></span></button>
+${stores.length && open && !edit ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : p && afterBack(s) < p ? `<small>${esc(money2(afterBack(s)))} after ${esc(s.back)}% back</small>` : ""}</span>`;
     return `<li class="${s.ok === false ? "out" : ""}">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`; }).join("")}</ul>` : ""}
-${facts.length || checked ? `<p class="ctd">${facts.join(" · ")}${checked ? `${facts.length ? "<br>" : ""}Prices checked ${esc(checked)}. Confirm at the store before you buy.` : ""}</p>` : ""}
-${f.note && !w.bought ? `<p class="nt">${esc(f.note)}</p>` : ""}${w.notes && !open ? `<p class="nt">${esc(w.notes)}</p>` : ""}
-${!stores.length && link && !open ? `<p class="ctd"><a href="${esc(link)}" target="_blank" rel="noopener">Open your link</a></p>` : ""}
-${open ? `<form class="edit wt-f"><label>Name<input data-wt="typed" value="${esc(w.typed)}" placeholder="${esc(f.name || "Filled in by the price check")}" autocomplete="off"></label>
+${open && !edit && (facts.length || checked) ? `<p class="ctd">${facts.join(" · ")}${checked ? `${facts.length ? "<br>" : ""}Prices checked ${esc(checked)}. Confirm at the store before you buy.` : ""}</p>` : ""}
+${open && !edit ? [f.note, w.notes].filter(Boolean).map(x => `<p class="nt">${esc(x)}</p>`).join("") : ""}
+${!stores.length && link && open && !edit ? `<p class="ctd"><a href="${esc(link)}" target="_blank" rel="noopener">Open your link</a></p>` : ""}
+${open && !edit ? `<div class="acts"><button type="button" class="wt-edit">Edit</button><span class="row">${w.cat && !w.bought ? `<button type="button" class="wt-out">${w.out ? "Consider again" : "Rule out"}</button>` : ""}<button type="button" class="wt-buy">${w.bought ? "Not bought yet" : "Bought it"}</button></span></div>` : ""}
+${edit ? `<form class="edit wt-f"><label>Name<input data-wt="typed" value="${esc(w.typed)}" placeholder="${esc(f.name || "Filled in by the price check")}" autocomplete="off"></label>
 <label>Category<input data-wt="cat" list="wtcats" value="${esc(w.cat || "")}" placeholder="Groups options you're choosing between" autocomplete="off"></label>
 <div class="g">${input("target", "Tell us at or under $", "number", 'inputmode="decimal" min="0" step="0.01" placeholder="Optional"')}${input("link", "Your link", "url", 'inputmode="url" placeholder="https://…"')}</div>
 <label>Notes<textarea data-wt="notes" rows="2" placeholder="Size, color, needs the battery included">${esc(w.notes || "")}</textarea></label>
-<div class="acts"><button type="button" class="del wt-del">Delete</button><span class="row">${w.cat && !w.bought ? `<button type="button" class="wt-out">${w.out ? "Consider again" : "Rule out"}</button>` : ""}<button type="button" class="wt-buy">${w.bought ? "Not bought yet" : "Bought it"}</button><button class="wt-s">Save</button></span></div></form>` : ""}
+<div class="acts"><button type="button" class="del wt-del">Delete</button><span class="row"><button type="button" class="wt-x">Cancel</button><button class="wt-s">Save</button></span></div></form>` : ""}
 </article>`;
 }
 // Options in one category next to each other: picture, price and whatever details the price check found.
@@ -2162,14 +2164,14 @@ ${tr("Best price", deals.map(({ best }) => best ? `<span class="${best.net === l
 ${tr("Usually", l.map(w => price(w.found.usual) ? esc(money2(price(w.found.usual))) : "—"))}
 ${wantSpecs(l).map(r => tr(r.label, r.values.map(v => esc(v) || "—"))).join("")}</tbody></table></div>`;
 }
-const wtOpen = new Set();   // comparisons and ruled-out lists left open
+const wtOpen = new Set();   // categories, comparisons and ruled-out lists left open
 function wantGroup(g, only){
   if (!g.cat) return only ? g.on.map(wantCard).join("") : `<section class="wtg"><h3>Everything else</h3>${g.on.map(wantCard).join("")}</section>`;
   const fold = (kind, label, html) => { const k = kind + ":" + g.cat.toLowerCase(); return `<details class="tp-done" data-k="${esc(k)}"${wtOpen.has(k) ? " open" : ""}><summary>${label}</summary>${html}</details>`; };
-  const n = g.on.length;
-  return `<section class="wtg"><h3>${esc(g.cat)} <small>${n === 1 ? "1 option" : n + " options"}</small></h3>
+  const n = g.on.length, k = "cat:" + g.cat.toLowerCase(), best = g.on.map(w => wantDeal(w, w.found).best).filter(Boolean)[0], sales = g.on.filter(w => wantDeal(w, w.found).sale).length;
+  return `<details class="wtcat" data-k="${esc(k)}"${wtOpen.has(k) ? " open" : ""}><summary><span><b>${esc(g.cat)}</b><small>${[n === 1 ? "1 option" : n + " options", best && "from " + money2(best.p)].filter(Boolean).join(" · ")}</small></span>${sales ? `<span class="wtsale">${sales} on sale</span>` : ""}</summary>
 ${n > 1 ? fold("cmp", "Compare side by side", wantCompare(g.on)) : ""}${g.on.map(wantCard).join("")}
-<button type="button" class="wt-add sec" data-cat="${esc(g.cat)}">+ Add an option</button>${g.out.length ? fold("out", `Ruled out (${g.out.length})`, g.out.map(wantCard).join("")) : ""}</section>`;
+<button type="button" class="wt-add sec" data-cat="${esc(g.cat)}">+ Add an option</button>${g.out.length ? fold("out", `Ruled out (${g.out.length})`, g.out.map(wantCard).join("")) : ""}</details>`;
 }
 function renderWants(){
   const all = EVERYDAY ? [] : wants(), on = all.filter(w => !w.bought), done = all.filter(w => w.bought), deals = on.filter(w => !(w.cat && w.out) && wantDeal(w, w.found).sale);
@@ -2195,20 +2197,24 @@ function wantForm(card){
   if (v.link && !safeLink(v.link)) { status("Links need to start with https://", true); card.querySelector("[data-wt=link]").focus(); return null; }
   status(""); v.typed = v.typed.slice(0, 120); return v;
 }
+// The category box appears once there's something to add.
+function wantAdding(){ $("wtf").classList.toggle("on", !!($("wti").value.trim() || $("wtc").value)); }
+$("wti").addEventListener("input", wantAdding);
 $("wtf").addEventListener("submit", async e => {
   e.preventDefault(); const t = wantTyped($("wti").value); if (!t.link && !t.name) return;
   if (t.link && !safeLink(fixUrl(t.link))) { status("That link doesn't look right. Copy it again from the store's page.", true); return; }
-  const cat = $("wtc").value; status(""); $("wti").value = $("wtc").value = "";
+  const cat = wantCat($("wtc").value); status(""); $("wti").value = $("wtc").value = ""; wantAdding(); if (cat) wtOpen.add("cat:" + cat.toLowerCase());
   if (await saveWant("want:" + crypto.randomUUID(), t.name.slice(0, 120), { link:t.link && fixUrl(t.link), cat, added:new Date().toISOString() })) toast("Added. Stores and prices fill in at the next price check.");
 });
 // A picture the store no longer serves (or no signal) leaves the plain icon showing.
 $("r-want").addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
 $("r-want").addEventListener("toggle", e => { const k = e.target.dataset?.k; if (k) e.target.open ? wtOpen.add(k) : wtOpen.delete(k); }, true);
 $("r-want").addEventListener("click", async e => {
-  const add = e.target.closest(".wt-add"); if (add) { $("wtc").value = add.dataset.cat; $("wtf").scrollIntoView({ block:"center" }); $("wti").focus(); return; }
+  const add = e.target.closest(".wt-add"); if (add) { $("wtc").value = add.dataset.cat; wantAdding(); $("wtf").scrollIntoView({ block:"center" }); $("wti").focus(); return; }
   const card = e.target.closest(".wt"); if (!card) return; const id = card.dataset.id, w = wants().find(x => x.id === id); if (!w) return;
   if (e.target.closest(".wt-out")) { const v = wantForm(card); if (v) { await saveWant(id, v.typed, { ...v, out: !w.out }); if (!w.out) toast("Ruled out " + w.name, () => saveWant(id, w.typed, w)); } }
-  else if (e.target.closest(".wthd")) { S.openWant = S.openWant === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".wthd")) { S.openWant = S.openWant === id ? null : id; S.wtEdit = false; document.activeElement?.blur(); renderAll(); }
+  else if (e.target.closest(".wt-edit,.wt-x")) { S.wtEdit = !!e.target.closest(".wt-edit"); document.activeElement?.blur(); renderAll(); }
   else if (e.target.closest(".wt-buy")) { const was = w.bought, v = wantForm(card); if (!v) return;
     await saveWant(id, v.typed, { ...v, bought: was ? null : iso(new Date()) }); if (!was) toast("Bought " + w.name, () => saveWant(id, w.typed, w)); }
   else if (e.target.closest(".wt-del")) {
