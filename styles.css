@@ -457,3 +457,8 @@ body.sopen{overflow:hidden}
 /* Five sections on a phone: give each tab the width its name needs. */
 #rseg button{flex:1 1 auto;padding:0 2px}
 @media(max-width:600px){#rseg button{font-size:13px}}
+#wtf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}#wti{grid-column:1/-1}
+.wtg{margin:18px 0 24px}.wtg h3{font-size:18px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}.wtg h3 small{font-size:14px;color:var(--mut);font-weight:600}
+.wtg .tp-done{margin:0 0 8px}.wt-add{width:100%;border-style:dashed}
+.wtg .cmp{min-width:0}.wtg .cmp th[scope=col]{min-width:118px;max-width:170px;vertical-align:bottom}.wtg .cmp th[scope=row]{width:80px;font-size:13px;padding-inline-start:0}.wtg .cmp img{display:block;width:64px;height:64px;object-fit:contain;background:#fff;border-radius:8px;margin-bottom:6px}.wtg .cmp small{display:block;color:var(--mut)}
+.wt .acts{flex-wrap:wrap}.wt .acts button{padding:0 13px}

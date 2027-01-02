@@ -201,6 +201,22 @@ function wantDeal(want, found){
   const p = Math.min(...open.map(s => price(s.p))), usual = price(found.usual), target = price(want.target), off = usual && p < usual ? Math.round((1 - p / usual) * 100) : 0;
   return { best:{ ...best, p: price(best.p), net: afterBack(best) }, off, hit: !!target && p <= target, sale: (!!target && p <= target) || (!!usual && p <= usual * 0.9) };
 }
+// Options for the same thing sit together under a category, A to Z, cheapest first. Ones with no category come last.
+function wantGroups(list){
+  const by = new Map(), net = w => wantDeal(w, w.found || {}).best?.net ?? Infinity;
+  for (const w of list) { const cat = String(w.cat || "").trim(), k = cat.toLowerCase(); if (!by.has(k)) by.set(k, { cat, on:[], out:[] }); by.get(k)[cat && w.out ? "out" : "on"].push(w); }
+  for (const g of by.values()) if (g.cat) g.on.sort((a, b) => { const x = net(a), y = net(b); return x === y ? 0 : x - y; });
+  return [...by.values()].sort((a, b) => !a.cat - !b.cat || a.cat.localeCompare(b.cat));
+}
+// The side by side table: one row per detail that any option has, e.g. { label:"Battery", values:["2 hours", ""] }.
+function wantSpecs(list){
+  const rows = new Map();
+  list.forEach((w, i) => { for (const x of Array.isArray(w.found?.specs) ? w.found.specs : []) {
+    if (!Array.isArray(x) || !x[0] || x[1] === undefined || x[1] === null) continue;
+    const k = String(x[0]).trim().toLowerCase(); if (!rows.has(k)) rows.set(k, { label:String(x[0]).trim(), values:list.map(() => "") }); rows.get(k).values[i] = String(x[1]);
+  } });
+  return [...rows.values()];
+}
 // What was typed or pasted: a link (with or without words around it), or just a name.
 function wantTyped(text){
   const t = String(text || "").replace(/\s+/g, " ").trim(), m = /https?:\/\/\S+/i.exec(t);
@@ -211,6 +227,6 @@ function wantTyped(text){
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 
-const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, afterBack, isDay, addDays };
+const api = { addressLines, pad, iso, parse, today, days, nextDue, readDate, matchBigDate, quick, EVERYDAY_WORDS, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBQ = api;
 })(typeof self !== "undefined" ? self : this);

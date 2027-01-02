@@ -11,7 +11,7 @@ const RECUR = {"":"One-time",weekly:"Weekly",biweekly:"Every 2 weeks",monthly:"M
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantTyped, price, afterBack, isDay, addDays } = window.HBQ;
+const { pad, iso, parse, today, days, nextDue, addressLines, monthDays, repeatsIn, AISLES, aisle, groceryItems, sheetText, thingParse, thingBody, wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped, price, afterBack, isDay, addDays } = window.HBQ;
 const fmt = s => { const d = parse(s); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}); };
 const col = a => (AREAS.find(x => x[0] === a) || ["","#888"])[1];
 const opts = (list, sel) => list.map(v => `<option${v===sel?" selected":""}>${esc(v)}</option>`).join("");
@@ -2136,32 +2136,55 @@ const wants = () => S.docs.filter(d => d.id.startsWith("want:")).map(d => {
 const wantDay = s => isDay(s) ? fmt(s) : "";
 function wantCard(w){
   const open = S.openWant === w.id, f = w.found, stores = wantStores(f), { best, sale, hit, off } = wantDeal(w, f), img = safeLink(f.img), link = safeLink(w.link), usual = price(f.usual), low = f.low && price(f.low.p), checked = wantDay(f.at);
-  const tag = w.bought ? "" : hit ? `<span class="wtsale">At your price</span>` : sale ? `<span class="wtsale">On sale, ${off}% under usual</span>` : "";
+  const tag = w.bought || w.out ? "" : hit ? `<span class="wtsale">At your price</span>` : sale ? `<span class="wtsale">On sale, ${off}% under usual</span>` : "";
   const facts = [usual && `Usually ${money2(usual)}`, low && `Lowest seen ${money2(low)}${f.low.d ? ` (${esc(f.low.d)})` : ""}`, price(w.target) && `Watching for ${money2(price(w.target))}`].filter(Boolean);
   const input = (k, label, type, extra = "") => `<label>${label}<input data-wt="${k}" type="${type}" value="${esc(w[k] ?? "")}" ${extra}></label>`;
-  return `<article class="ct wt${sale && !w.bought ? " hot" : ""}" data-id="${esc(w.id)}">
+  return `<article class="ct wt${sale && !w.bought && !w.out ? " hot" : ""}" data-id="${esc(w.id)}">
 <button type="button" class="wthd" aria-expanded="${open}"><span class="wtimg" aria-hidden="true">🛍️${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}</span><span class="wtn"><b>${esc(w.name)}</b>${tag}<span class="wtbest">${best ? `<strong>${esc(money2(best.p))}</strong> at ${esc(best.s)}${best.net < best.p ? `<br>${esc(money2(best.net))} after ${esc(best.back)}% back` : ""}` : stores.length ? "No price in stock right now" : "Waiting for the first price check"}</span></span></button>
-${stores.length && !w.bought ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : p && afterBack(s) < p ? `<small>${esc(money2(afterBack(s)))} after ${esc(s.back)}% back</small>` : ""}</span>`;
+${stores.length && !w.bought && (open || !w.cat) ? `<ul class="wtst">${stores.map(s => { const u = safeLink(s.url), p = price(s.p), inner = `<span><b>${esc(s.s)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span><span class="wtp">${p ? esc(money2(p)) : "See price"}${s.ok === false ? "<small>Sold out</small>" : p && afterBack(s) < p ? `<small>${esc(money2(afterBack(s)))} after ${esc(s.back)}% back</small>` : ""}</span>`;
     return `<li class="${s.ok === false ? "out" : ""}">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div>${inner}</div>`}</li>`; }).join("")}</ul>` : ""}
 ${facts.length || checked ? `<p class="ctd">${facts.join(" · ")}${checked ? `${facts.length ? "<br>" : ""}Prices checked ${esc(checked)}. Confirm at the store before you buy.` : ""}</p>` : ""}
 ${f.note && !w.bought ? `<p class="nt">${esc(f.note)}</p>` : ""}${w.notes && !open ? `<p class="nt">${esc(w.notes)}</p>` : ""}
 ${!stores.length && link && !open ? `<p class="ctd"><a href="${esc(link)}" target="_blank" rel="noopener">Open your link</a></p>` : ""}
 ${open ? `<form class="edit wt-f"><label>Name<input data-wt="typed" value="${esc(w.typed)}" placeholder="${esc(f.name || "Filled in by the price check")}" autocomplete="off"></label>
+<label>Category<input data-wt="cat" list="wtcats" value="${esc(w.cat || "")}" placeholder="Groups options you're choosing between" autocomplete="off"></label>
 <div class="g">${input("target", "Tell us at or under $", "number", 'inputmode="decimal" min="0" step="0.01" placeholder="Optional"')}${input("link", "Your link", "url", 'inputmode="url" placeholder="https://…"')}</div>
 <label>Notes<textarea data-wt="notes" rows="2" placeholder="Size, color, needs the battery included">${esc(w.notes || "")}</textarea></label>
-<div class="acts"><button type="button" class="del wt-del">Delete</button><span class="row"><button type="button" class="wt-buy">${w.bought ? "Not bought yet" : "Bought it"}</button><button class="wt-s">Save</button></span></div></form>` : ""}
+<div class="acts"><button type="button" class="del wt-del">Delete</button><span class="row">${w.cat && !w.bought ? `<button type="button" class="wt-out">${w.out ? "Consider again" : "Rule out"}</button>` : ""}<button type="button" class="wt-buy">${w.bought ? "Not bought yet" : "Bought it"}</button><button class="wt-s">Save</button></span></div></form>` : ""}
 </article>`;
 }
+// Options in one category next to each other: picture, price and whatever details the price check found.
+function wantCompare(l){
+  const deals = l.map(w => wantDeal(w, w.found)), low = Math.min(...deals.map(d => d.best ? d.best.net : Infinity));
+  const tr = (label, cells) => `<tr><th scope="row">${esc(label)}</th>${cells.map(c => `<td>${c}</td>`).join("")}</tr>`;
+  return `<div class="scroll"><table class="cmp"><thead><tr><td></td>${l.map(w => `<th scope="col">${safeLink(w.found.img) ? `<img src="${esc(safeLink(w.found.img))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}${esc(w.name)}</th>`).join("")}</tr></thead><tbody>
+${tr("Best price", deals.map(({ best }) => best ? `<span class="${best.net === low ? "low" : ""}">${esc(money2(best.net))}</span><small>${esc(best.s)}${best.net < best.p ? `, after ${esc(best.back)}% back` : ""}</small>` : "—"))}
+${tr("Usually", l.map(w => price(w.found.usual) ? esc(money2(price(w.found.usual))) : "—"))}
+${wantSpecs(l).map(r => tr(r.label, r.values.map(v => esc(v) || "—"))).join("")}</tbody></table></div>`;
+}
+const wtOpen = new Set();   // comparisons and ruled-out lists left open
+function wantGroup(g, only){
+  if (!g.cat) return only ? g.on.map(wantCard).join("") : `<section class="wtg"><h3>Everything else</h3>${g.on.map(wantCard).join("")}</section>`;
+  const fold = (kind, label, html) => { const k = kind + ":" + g.cat.toLowerCase(); return `<details class="tp-done" data-k="${esc(k)}"${wtOpen.has(k) ? " open" : ""}><summary>${label}</summary>${html}</details>`; };
+  const n = g.on.length;
+  return `<section class="wtg"><h3>${esc(g.cat)} <small>${n === 1 ? "1 option" : n + " options"}</small></h3>
+${n > 1 ? fold("cmp", "Compare side by side", wantCompare(g.on)) : ""}${g.on.map(wantCard).join("")}
+<button type="button" class="wt-add sec" data-cat="${esc(g.cat)}">+ Add an option</button>${g.out.length ? fold("out", `Ruled out (${g.out.length})`, g.out.map(wantCard).join("")) : ""}</section>`;
+}
 function renderWants(){
-  const all = EVERYDAY ? [] : wants(), on = all.filter(w => !w.bought), done = all.filter(w => w.bought), deals = on.filter(w => wantDeal(w, w.found).sale);
-  $("wants").innerHTML = on.length ? on.map(wantCard).join("") : `<p class="empty">Nothing here yet. Paste a link, or type what you're looking for.</p>`;
+  const all = EVERYDAY ? [] : wants(), on = all.filter(w => !w.bought), done = all.filter(w => w.bought), deals = on.filter(w => !(w.cat && w.out) && wantDeal(w, w.found).sale);
+  const groups = wantGroups(on);
+  $("wtcats").innerHTML = [...new Set(all.map(w => w.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(c => `<option value="${esc(c)}"></option>`).join("");
+  $("wants").innerHTML = on.length ? groups.map(g => wantGroup(g, groups.length === 1)).join("") : `<p class="empty">Nothing here yet. Paste a link, or type what you're looking for.</p>`;
   $("wtdone").hidden = !done.length; $("wtdn").textContent = done.length; $("wtdl").innerHTML = done.map(wantCard).join("");
   const d = deals[0] && wantDeal(deals[0], deals[0].found);
   $("towant").hidden = !deals.length;
   $("wtn").textContent = deals.length === 1 ? `${deals[0].name}: ${money2(d.best.p)} at ${d.best.s}` : `${deals.length} items to buy are on sale`;
 }
+// "robot vacuum" joins an existing "Robot vacuum" instead of starting a second one.
+function wantCat(v){ v = String(v || "").replace(/\s+/g, " ").trim().slice(0, 60); return wants().find(w => (w.cat || "").toLowerCase() === v.toLowerCase())?.cat || v; }
 async function saveWant(id, title, w){
-  const body = JSON.stringify({ link:w.link || "", target:price(w.target), notes:w.notes || "", bought:w.bought || null, added:w.added }), rec = { id, title, body };
+  const body = JSON.stringify({ link:w.link || "", target:price(w.target), notes:w.notes || "", cat:wantCat(w.cat), out:!!w.out, bought:w.bought || null, added:w.added }), rec = { id, title, body };
   const i = S.docs.findIndex(d => d.id === id); if (i >= 0) S.docs[i] = rec; else S.docs.push(rec);
   S.openWant = null; document.activeElement?.blur(); renderAll();
   return run(sb.from("docs").upsert(rec));
@@ -2175,14 +2198,17 @@ function wantForm(card){
 $("wtf").addEventListener("submit", async e => {
   e.preventDefault(); const t = wantTyped($("wti").value); if (!t.link && !t.name) return;
   if (t.link && !safeLink(fixUrl(t.link))) { status("That link doesn't look right. Copy it again from the store's page.", true); return; }
-  status(""); $("wti").value = "";
-  if (await saveWant("want:" + crypto.randomUUID(), t.name.slice(0, 120), { link:t.link && fixUrl(t.link), added:new Date().toISOString() })) toast("Added. Stores and prices fill in at the next price check.");
+  const cat = $("wtc").value; status(""); $("wti").value = $("wtc").value = "";
+  if (await saveWant("want:" + crypto.randomUUID(), t.name.slice(0, 120), { link:t.link && fixUrl(t.link), cat, added:new Date().toISOString() })) toast("Added. Stores and prices fill in at the next price check.");
 });
 // A picture the store no longer serves (or no signal) leaves the plain icon showing.
 $("r-want").addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
+$("r-want").addEventListener("toggle", e => { const k = e.target.dataset?.k; if (k) e.target.open ? wtOpen.add(k) : wtOpen.delete(k); }, true);
 $("r-want").addEventListener("click", async e => {
+  const add = e.target.closest(".wt-add"); if (add) { $("wtc").value = add.dataset.cat; $("wtf").scrollIntoView({ block:"center" }); $("wti").focus(); return; }
   const card = e.target.closest(".wt"); if (!card) return; const id = card.dataset.id, w = wants().find(x => x.id === id); if (!w) return;
-  if (e.target.closest(".wthd")) { S.openWant = S.openWant === id ? null : id; document.activeElement?.blur(); renderAll(); }
+  if (e.target.closest(".wt-out")) { const v = wantForm(card); if (v) { await saveWant(id, v.typed, { ...v, out: !w.out }); if (!w.out) toast("Ruled out " + w.name, () => saveWant(id, w.typed, w)); } }
+  else if (e.target.closest(".wthd")) { S.openWant = S.openWant === id ? null : id; document.activeElement?.blur(); renderAll(); }
   else if (e.target.closest(".wt-buy")) { const was = w.bought, v = wantForm(card); if (!v) return;
     await saveWant(id, v.typed, { ...v, bought: was ? null : iso(new Date()) }); if (!was) toast("Bought " + w.name, () => saveWant(id, w.typed, w)); }
   else if (e.target.closest(".wt-del")) {
@@ -2293,8 +2319,8 @@ function searchAll(q){
       ...FACTS.map(([k, label]) => [k, label, facts.val(k)]).filter(([, label, body]) => body && has([label, body], ws)).map(([k, label, body]) => ({ k:"fact", id:k, t:label, d:house + " · Key facts", x:clip(body, ws) })),
       ...things().filter(d => has([d.title, d.body], ws)).map(d => ({ k:"thing", id:d.id, t:d.title, d:house + " · Appliances", x:clip(d.body, ws) }))]);
   }
-  if (!EVERYDAY) add("Items to buy", wants().filter(w => has([w.name, w.notes, w.link, ...wantStores(w.found).map(s => s.s)], ws)).map(w => { const { best } = wantDeal(w, w.found);
-    return { k:"want", id:w.id, t:w.name, d:[house, w.bought ? "Bought" : best && money2(best.p) + " at " + best.s].filter(Boolean).join(" · "), x:w.notes && clip(w.notes, ws) }; }));
+  if (!EVERYDAY) add("Items to buy", wants().filter(w => has([w.name, w.cat, w.notes, w.link, ...wantStores(w.found).map(s => s.s)], ws)).map(w => { const { best } = wantDeal(w, w.found);
+    return { k:"want", id:w.id, t:w.name, d:[house, w.cat, w.bought ? "Bought" : best && money2(best.p) + " at " + best.s].filter(Boolean).join(" · "), x:w.notes && clip(w.notes, ws) }; }));
   if (EVERYDAY) add("Health details", healthLines().map(([k, label]) => [k, label, healthDoc(k)?.body || ""]).filter(([, label, body]) => body.trim() && has([label, body], ws)).map(([k, label, body]) => ({ k:"health", id:k, t:label, d:"Health", x:clip(body, ws) })));
   add("Contacts", S.contacts.filter(c => has([c.name, c.role, c.grp, c.phone, c.email, c.address, c.notes], ws)).map(c => ({ k:"contact", id:c.id, t:c.name || "New contact", d:[c.role, c.grp, c.phone].filter(Boolean).join(" · "), x:c.notes && clip(c.notes, ws) })));
   add("Renovation purchases", S.buys.filter(b => has([b.item, b.grp, b.room, b.shop, b.order_no, b.notes], ws)).map(b => ({ k:"buy", id:b.id, t:b.item, d:[byLabel(b.status), b.room, b.shop, b.price != null && usd(byTotal(b))].filter(Boolean).join(" · "), x:b.notes && clip(b.notes, ws) })));
@@ -2351,7 +2377,7 @@ function goTo(k, id){
   else if (k === "care") { showKid(KIDS[0]); showView("kids"); $("kcare").open = true; renderAll(); flash(q1(`#kcarel .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "fact") { showView("reno"); showR("facts"); renderAll(); flash(q1(`#hfl .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "thing") { showView("reno"); showR("things"); S.openThing = null; renderAll(); flash(q1(`.th[data-id="${CSS.escape(id)}"]`)); }
-  else if (k === "want") { showView("reno"); showR("want"); S.openWant = null; if (wants().find(w => w.id === id)?.bought) $("wtdone").open = true; renderAll(); flash(q1(`.wt[data-id="${CSS.escape(id)}"]`)); }
+  else if (k === "want") { showView("reno"); showR("want"); S.openWant = null; if (wants().find(w => w.id === id)?.bought) $("wtdone").open = true; renderAll(); unfold(q1(`.wt[data-id="${CSS.escape(id)}"]`)); flash(q1(`.wt[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "health") { showView("health"); $("hlinfo").open = true; renderAll(); flash(q1(`#hlinfol .pl[data-k="${CSS.escape(id)}"]`)); }
   else if (k === "contact") { S.ctq = ""; $("ctq").value = ""; S.ctgrp = "All"; S.openContact = null; showView("contacts"); renderAll(); flash($("contacts").querySelector(`.ct[data-id="${CSS.escape(id)}"]`)); }
   else if (k === "buy") { S.bystat = "All"; S.openBuy = id; showView("reno"); showR("buys"); renderAll(); flash(q1(`.by[data-id="${CSS.escape(id)}"]`)); }

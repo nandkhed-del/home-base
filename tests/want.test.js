@@ -1,7 +1,7 @@
 // Tests for the Items to buy logic in quick.js. Run with: npm test
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { wantParse, wantStores, wantDeal, wantTyped } = require("../quick.js");
+const { wantParse, wantStores, wantDeal, wantGroups, wantSpecs, wantTyped } = require("../quick.js");
 const found = { usual:100, stores:[{ s:"A", p:95 }, { s:"B", p:70, ok:false }, { s:"C" }, { s:"D", p:"$92.50" }] };
 
 test("stores run cheapest first, with sold out and unpriced ones last", () => {
@@ -29,4 +29,13 @@ test("cash back decides the best store, and shelf prices decide a sale", () => {
   const f = { usual:100, stores:[{ s:"A", p:97 }, { s:"B", p:100, back:5 }, { s:"C", p:99, back:"x" }] }, d = wantDeal({}, f);
   assert.deepEqual(wantStores(f).map(s => s.s), ["B", "A", "C"]);
   assert.equal(d.best.p, 100); assert.equal(d.best.net, 95); assert.equal(d.sale, false); assert.equal(d.off, 3);
+});
+test("options group by category, cheapest first, with ruled-out ones apart and loose items last", () => {
+  const w = (id, cat, p, out) => ({ id, cat, out, found:p ? { stores:[{ s:"A", p }] } : {} });
+  const g = wantGroups([w(1, ""), w(2, "Robot vacuum", 500), w(3, "robot vacuum ", 300), w(4, "Robot vacuum"), w(5, "Robot vacuum", 100, true), w(6, "Chairs", 50), w(7, "", 5, true)]);
+  assert.deepEqual(g.map(x => [x.cat, x.on.map(y => y.id), x.out.map(y => y.id)]), [["Chairs", [6], []], ["Robot vacuum", [3, 2, 4], [5]], ["", [1, 7], []]]);
+});
+test("the comparison lines up the same detail across options", () => {
+  const l = [{ found:{ specs:[["Battery", "2 hours"], ["Mop", "Yes"]] } }, { found:{ specs:[["battery", "3 hours"], "junk"] } }, {}];
+  assert.deepEqual(wantSpecs(l), [{ label:"Battery", values:["2 hours", "3 hours", ""] }, { label:"Mop", values:["Yes", "", ""] }]);
 });
