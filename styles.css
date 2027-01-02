@@ -457,11 +457,11 @@ body.sopen{overflow:hidden}
 /* Five sections on a phone: give each tab the width its name needs. */
 #rseg button{flex:1 1 auto;padding:0 2px}
 @media(max-width:600px){#rseg button{font-size:13px}}
-#wtf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}#wti{grid-column:1/-1}
+.wtf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.wti{grid-column:1/-1}
 .wtg{margin:18px 0 24px}.wtg h3{font-size:18px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}.wtg h3 small{font-size:14px;color:var(--mut);font-weight:600}
 .wt-add{width:100%;border-style:dashed}
 .wtcat .cmp{min-width:0}.wtcat .cmp th[scope=col]{min-width:118px;max-width:170px;vertical-align:bottom}.wtcat .cmp th[scope=row]{width:80px;font-size:13px;padding-inline-start:0}.wtcat .cmp img{display:block;width:64px;height:64px;object-fit:contain;background:#fff;border-radius:8px;margin-bottom:6px}.wtcat .cmp small{display:block;color:var(--mut)}
-#wtf:not(.on) #wtc{display:none}#wtf:not(.on) #wti{grid-column:auto}
+.wtf:not(.on) .wtc{display:none}.wtf:not(.on) .wti{grid-column:auto}
 .wtcat{border:1px solid var(--line);border-radius:16px;padding:0 12px;margin-bottom:10px}.wtcat[open]{padding-bottom:12px}
 .wtcat>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:60px;cursor:pointer}.wtcat>summary b{display:block;font-size:18px;line-height:1.25}.wtcat>summary small{font-size:14px;color:var(--mut);font-weight:600}
 .wtcat>summary::after{content:"›";font-size:22px;color:var(--mut)}.wtcat[open]>summary::after{transform:rotate(90deg)}.wtcat>summary .wtsale{margin-inline-start:auto}

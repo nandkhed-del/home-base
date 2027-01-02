@@ -31,11 +31,15 @@ test("cash back decides the best store, and shelf prices decide a sale", () => {
   assert.equal(d.best.p, 100); assert.equal(d.best.net, 95); assert.equal(d.sale, false); assert.equal(d.off, 3);
 });
 test("options group by category, cheapest first, with ruled-out ones apart and loose items last", () => {
-  const w = (id, cat, p, out) => ({ id, cat, out, found:p ? { stores:[{ s:"A", p }] } : {} });
+  const w = (id, cat, p, out) => ({ id, cat, out, found:{ specs:[["Size", "10"]], ...(p ? { stores:[{ s:"A", p }] } : {}) } });
   const g = wantGroups([w(1, ""), w(2, "Robot vacuum", 500), w(3, "robot vacuum ", 300), w(4, "Robot vacuum"), w(5, "Robot vacuum", 100, true), w(6, "Chairs", 50), w(7, "", 5, true)]);
   assert.deepEqual(g.map(x => [x.cat, x.on.map(y => y.id), x.out.map(y => y.id)]), [["Chairs", [6], []], ["Robot vacuum", [3, 2, 4], [5]], ["", [1, 7], []]]);
 });
 test("the comparison lines up the same detail across options", () => {
   const l = [{ found:{ specs:[["Battery", "2 hours"], ["Mop", "Yes"]] } }, { found:{ specs:[["battery", "3 hours"], "junk"] } }, {}];
   assert.deepEqual(wantSpecs(l), [{ label:"Battery", values:["2 hours", "3 hours", ""] }, { label:"Mop", values:["Yes", "", ""] }]);
+});
+test("a section of different things keeps its order and isn't compared", () => {
+  const w = (id, p) => ({ id, cat:"Baby", found:{ stores:[{ s:"A", p }] } }), [g] = wantGroups([w(1, 300), w(2, 50)]);
+  assert.equal(g.choose, false); assert.deepEqual(g.on.map(x => x.id), [1, 2]);
 });
